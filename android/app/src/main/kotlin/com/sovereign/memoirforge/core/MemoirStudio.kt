@@ -1,0 +1,196 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge.core
+
+import com.sovereign.memoirforge.ai.InterviewTurnContext
+import com.sovereign.memoirforge.ai.MemoirLlmEngine
+import com.sovereign.memoirforge.data.*
+import com.sovereign.memoirforge.persona.PersonaFile
+import com.sovereign.memoirforge.persona.PersonaStore
+import com.sovereign.memoirforge.voice.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class StudioState(
+    val loading: Boolean = true,
+    val orb: OrbState = OrbState.IDLE,
+    val preset: GrillingPreset = GrillingPreset.SENSORY,
+    val echoMode: EchoMode = EchoMode.RAW,
+    val activeSessionId: Long? = null,
+    val vault: VaultSnapshot = VaultSnapshot(),
+    val personaDrafts: Map<PersonaFile, String> = emptyMap(),
+    val personaDirty: Boolean = false,
+    val prefixHash: String = "",
+    val reply: String = "",
+    val actionJson: String = "",
+    val recall: List<String> = emptyList(),
+    val crutches: List<CrutchWord> = emptyList(),
+    val sensoryVerbs: List<Lexeme> = emptyList(),
+    val prompt: String = "",
+    val error: String? = null
+)
+
+class MemoirStudio(
+    private val memoir: MemoirDatabase,
+    private val lexical: LexicalRefDatabase,
+    private val persona: PersonaStore,
+    private val engine: MemoirLlmEngine
+) {
+    private val mutex = Mutex()
+    private val machine = OrbStateMachine()
+    private val _state = MutableStateFlow(StudioState())
+    val state = _state.asStateFlow()
+
+    suspend fun initialize() = operation {
+        engine.loadModel("", 2048, 2).getOrThrow()
+        engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
+        val active = memoir.sessions().firstOrNull { it.status == SessionStatus.RECORDING }
+        _state.value = _state.value.copy(loading = false, activeSessionId = active?.id,
+            preset = active?.preset ?: GrillingPreset.SENSORY,
+            sensoryVerbs = lexical.sensoryVerbs(), prompt = lexical.proustPrompts().firstOrNull()?.promptText.orEmpty())
+    }
+
+    suspend fun choosePreset(preset: GrillingPreset) = operation {
+        check(_state.value.activeSessionId == null) { "End the active session before changing its preset" }
+        _state.value = _state.value.copy(preset = preset)
+    }
+
+    suspend fun newSession(title: String) = operation {
+        require(title.isNotBlank()) { "Give the session a title" }
+        check(machine.state.value == OrbState.IDLE) { "Finish the current turn first" }
+        _state.value.activeSessionId?.let { memoir.finishSession(it) }
+        val id = memoir.createSession(title, _state.value.preset)
+        _state.value = _state.value.copy(activeSessionId = id, reply = "", recall = emptyList())
+    }
+
+    suspend fun endSession() = operation {
+        check(machine.state.value == OrbState.IDLE)
+        _state.value.activeSessionId?.let { memoir.finishSession(it) }
+        _state.value = _state.value.copy(activeSessionId = null)
+    }
+
+    suspend fun beginListening() = operation { transition(OrbState.LISTENING) }
+    suspend fun cancelListening() = operation { machine.cancel() }
+
+    suspend fun submit(text: String) = operation {
+        require(text.isNotBlank()) { "Type or dictate a memory first" }
+        check(text.length <= 16_384) { "Please split this memory into shorter turns" }
+        check(machine.state.value in setOf(OrbState.IDLE, OrbState.LISTENING)) { "The orb is finishing another turn" }
+        val sessionId = _state.value.activeSessionId ?: memoir.createSession(
+            "Untitled memory", _state.value.preset
+        ).also { _state.value = _state.value.copy(activeSessionId = it) }
+        if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
+        transition(OrbState.EVALUATING)
+        val utteranceId = memoir.appendUtterance(sessionId, text)
+        val conflicts = memoir.recordKnownMentions(utteranceId, text)
+        val recall = memoir.searchUtterances(text, utteranceId).map { it.verbatimText }
+        val crutches = lexical.scanCrutches(text)
+        val action = engine.evaluateTurn(InterviewTurnContext(
+            sessionId, text, recall, crutches.filter { it.category == "VAGUE_ANCHOR" }.map { it.phrase },
+            emptyList(), conflicts, utteranceId, _state.value.preset
+        )).getOrThrow()
+        val reply = action.spokenTextOrNull()
+        if (reply != null) {
+            transition(OrbState.SPEAKING)
+            memoir.appendUtterance(sessionId, reply, Speaker.ORB)
+        }
+        if (action is InterviewerAction.Probe || action is InterviewerAction.FlagContradiction) {
+            if (memoir.openLoops().none { it.question == reply })
+                memoir.createOpenLoop(reply!!, if (action is InterviewerAction.FlagContradiction) "timeline" else "recall")
+        }
+        _state.value = _state.value.copy(reply = reply ?: "Keep going. Your words are saved.",
+            actionJson = action.toJson().toString(), recall = recall, crutches = crutches)
+        if (reply == null) {
+            transition(OrbState.LISTENING)
+            machine.cancel()
+        } else transition(OrbState.IDLE)
+    }
+
+    suspend fun chooseEchoMode(mode: EchoMode) = operation { _state.value = _state.value.copy(echoMode = mode) }
+
+    suspend fun echo() = operation {
+        val sessionId = _state.value.activeSessionId ?: _state.value.vault.sessions.firstOrNull()?.id
+            ?: error("There is no session to read back yet")
+        val sources = memoir.utterances(sessionId).filter { it.speaker == Speaker.USER }
+        val mode = _state.value.echoMode
+        val text = if (mode == EchoMode.RAW) sources.joinToString("\n") { it.verbatimText }
+        else memoir.scenes().firstOrNull { scene -> scene.sourceUtteranceIds.any { id -> sources.any { it.id == id } } }
+            ?.polishedMd ?: error("Distill this session before previewing POLISHED readback")
+        require(text.isNotBlank()) { "No user turns have been captured yet" }
+        check(machine.state.value == OrbState.IDLE)
+        transition(OrbState.LISTENING)
+        transition(OrbState.EVALUATING)
+        transition(OrbState.SPEAKING)
+        _state.value = _state.value.copy(reply = text,
+            actionJson = echoChunks(text, mode).joinToString("\n") { it.toJson().toString() })
+        transition(OrbState.IDLE)
+    }
+
+    suspend fun distill() = operation {
+        val sessionId = _state.value.activeSessionId ?: memoir.sessions().firstOrNull {
+            it.status == SessionStatus.TRANSCRIBED
+        }?.id ?: error("Capture a session before distilling")
+        check(machine.state.value == OrbState.IDLE)
+        val sources = memoir.utterances(sessionId).filter { it.speaker == Speaker.USER }
+        require(sources.isNotEmpty()) { "This session does not contain any memories yet" }
+        transition(OrbState.LISTENING)
+        transition(OrbState.EVALUATING)
+        transition(OrbState.SPEAKING)
+        transition(OrbState.DISTILL)
+        val draft = engine.distillScene(sources.map { it.verbatimText }).getOrThrow()
+        memoir.saveDistillation(sessionId, draft.suggestedTitle, draft.polishedMarkdown)
+        _state.value = _state.value.copy(activeSessionId = null,
+            reply = "Saved a source-linked scene. Phase 1 keeps your wording unchanged; edit the scene in Vault.")
+        transition(OrbState.IDLE)
+    }
+
+    suspend fun editPersona(kind: PersonaFile, text: String) = operation(refreshVault = false) { persona.edit(kind, text) }
+    suspend fun discardPersona() = operation(refreshVault = false) { persona.discard() }
+    suspend fun applyPersona() = operation(refreshVault = false) {
+        check(machine.state.value == OrbState.IDLE) { "Finish the current turn before applying persona edits" }
+        engine.updatePersonaPrefix(persona.apply()).getOrThrow()
+    }
+
+    suspend fun addEntity(type: EntityType, realName: String, pseudonym: String) = operation {
+        val existing = memoir.entities().firstOrNull { it.type == type && it.realName == realName.trim() }
+        memoir.upsertEntity(type, realName, pseudonym, existing?.relationship.orEmpty(), existing?.notesMd.orEmpty())
+    }
+
+    suspend fun editScene(id: Long, title: String, markdown: String) = operation {
+        memoir.updateScene(memoir.scenes().single { it.id == id }.copy(title = title, polishedMd = markdown))
+    }
+
+    suspend fun resolveLoop(id: Long, utteranceId: Long) = operation { memoir.resolveOpenLoop(id, utteranceId) }
+    suspend fun reportError(message: String) = operation { error(message) }
+    suspend fun clearError() { mutex.withLock { _state.value = _state.value.copy(error = null) } }
+
+    private suspend fun operation(refreshVault: Boolean = true, block: suspend () -> Unit) {
+        mutex.withLock {
+            try {
+                _state.value = _state.value.copy(error = null)
+                block()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                machine.cancel()
+                throw cancelled
+            } catch (failure: Exception) {
+                machine.cancel()
+                _state.value = _state.value.copy(loading = false, error = failure.message ?: "The operation failed")
+            } finally {
+                val refreshed = if (refreshVault) runCatching { memoir.snapshot() } else Result.success(_state.value.vault)
+                _state.value = _state.value.copy(orb = machine.state.value,
+                    vault = refreshed.getOrDefault(_state.value.vault),
+                    error = _state.value.error ?: refreshed.exceptionOrNull()?.let { "Cannot refresh the private vault: ${it.message}" },
+                    personaDrafts = persona.drafts.value, personaDirty = persona.hasPendingChanges,
+                    prefixHash = persona.prefix().sha256Hash)
+            }
+        }
+    }
+
+    private fun transition(next: OrbState) {
+        machine.transition(next)
+        _state.value = _state.value.copy(orb = next)
+    }
+}

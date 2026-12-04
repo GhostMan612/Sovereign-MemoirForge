@@ -1,0 +1,56 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge.data
+
+import java.io.Closeable
+import java.util.Locale
+
+class LexicalRefDatabase(private val sql: SqlConnection) : Closeable {
+    init {
+        sql.execute("PRAGMA query_only = ON")
+        check(sql.query("PRAGMA quick_check").single().values.values.single() == "ok") { "Invalid lexical reference" }
+        check(sql.query("SELECT value FROM meta WHERE key = 'schema_version'").single().text("value") == "1")
+        sql.query("SELECT rowid FROM lexemes_fts WHERE lexemes_fts MATCH 'sharp' LIMIT 1")
+    }
+
+    @Synchronized
+    fun crutchWords(category: String? = null): List<CrutchWord> =
+        (if (category == null) sql.query("SELECT * FROM crutch_words ORDER BY id")
+        else sql.query("SELECT * FROM crutch_words WHERE category = ? ORDER BY id", listOf(category))).map {
+            CrutchWord(it.text("phrase"), it.text("category"), it.text("coaching_tip"))
+        }
+
+    fun scanCrutches(text: String): List<CrutchWord> = crutchWords().filter {
+        Regex("""(?<![\p{L}\p{N}])${Regex.escape(it.phrase)}(?![\p{L}\p{N}])""",
+            RegexOption.IGNORE_CASE).containsMatchIn(text)
+    }
+
+    @Synchronized
+    fun sensoryVerbs(domain: String? = null): List<Lexeme> =
+        (if (domain == null) sql.query("SELECT * FROM lexemes WHERE pos = 'verb' ORDER BY word")
+        else sql.query("SELECT * FROM lexemes WHERE pos = 'verb' AND sensory_domain = ? ORDER BY word",
+            listOf(domain.uppercase(Locale.ROOT)))).map(::lexeme)
+
+    @Synchronized
+    fun searchLexemes(text: String): List<Lexeme> {
+        val query = FtsQuery.fromText(text)
+        if (query.isBlank()) return emptyList()
+        return sql.query("SELECT l.* FROM lexemes_fts JOIN lexemes l ON l.id = lexemes_fts.rowid " +
+            "WHERE lexemes_fts MATCH ? ORDER BY bm25(lexemes_fts) LIMIT 12", listOf(query)).map(::lexeme)
+    }
+
+    @Synchronized
+    fun proustPrompts(era: String? = null, sense: String? = null): List<ProustPrompt> =
+        sql.query("SELECT * FROM proust_prompts WHERE (? IS NULL OR era_tag = ?) " +
+            "AND (? IS NULL OR sense = ?) ORDER BY id",
+            listOf(era, era, sense?.uppercase(Locale.ROOT), sense?.uppercase(Locale.ROOT))).map {
+            ProustPrompt(it.text("era_tag"), it.text("sense"), it.text("prompt_text"))
+        }
+
+    @Synchronized
+    override fun close() = sql.close()
+
+    private fun lexeme(row: SqlRow) = Lexeme(row.text("word"), row.text("pos"), row.text("definition"),
+        row.text("etymology_note"), row.long("syllables").toInt(), row.text("sensory_domain"))
+}

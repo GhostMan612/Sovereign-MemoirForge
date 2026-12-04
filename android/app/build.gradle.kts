@@ -1,0 +1,61 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val referenceAssets = tasks.register<Sync>("syncReferenceAssets") {
+    from("../../schema") { into("schema") }
+    from("../../persona_templates") { into("persona_templates") }
+    from("../../manifests/interviewer_actions_schema.json")
+    into(layout.buildDirectory.dir("generated/referenceAssets"))
+}
+
+android {
+    namespace = "com.sovereign.memoirforge"
+    compileSdk = 35
+    buildToolsVersion = "34.0.0"
+
+    defaultConfig {
+        applicationId = "com.sovereign.memoirforge"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0-alpha"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    sourceSets["main"].assets.srcDir(referenceAssets.map { it.destinationDir })
+    testOptions.unitTests.all {
+        it.systemProperty("memoir.repo", rootProject.projectDir.parentFile.absolutePath)
+    }
+    packaging.resources.excludes += "META-INF/AL2.0"
+    packaging.resources.excludes += "META-INF/LGPL2.1"
+}
+
+tasks.named("preBuild") { dependsOn(referenceAssets) }
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.sqlite:sqlite-bundled:2.5.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    testImplementation("org.json:json:20240303")
+}

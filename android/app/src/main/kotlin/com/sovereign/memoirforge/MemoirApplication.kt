@@ -1,0 +1,54 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge
+
+import android.app.Application
+import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
+import com.sovereign.memoirforge.core.MemoirStudio
+import com.sovereign.memoirforge.data.BundledSqlConnection
+import com.sovereign.memoirforge.data.LexicalRefDatabase
+import com.sovereign.memoirforge.data.MemoirDatabase
+import com.sovereign.memoirforge.persona.PersonaStore
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+class MemoirApplication : Application() {
+    private var studio: MemoirStudio? = null
+
+    @Synchronized
+    fun openStudio(): MemoirStudio {
+        studio?.let { return it }
+        val dbDirectory = getDatabasePath("memoir.db").parentFile!!
+        check(dbDirectory.isDirectory || dbDirectory.mkdirs())
+        val reference = File(dbDirectory, "lexical_ref.db")
+        val seedBytes = assets.open("lexical_seed.db").use { it.readBytes() }
+        fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+        if (!reference.exists() || !digest(reference.readBytes()).contentEquals(digest(seedBytes))) {
+            val staging = File(dbDirectory, "lexical_ref.db.tmp")
+            FileOutputStream(staging).use { it.write(seedBytes); it.fd.sync() }
+            Files.move(staging.toPath(), reference.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }
+        val lexical = LexicalRefDatabase(BundledSqlConnection(reference, readOnly = true))
+        try {
+            val memoir = MemoirDatabase(BundledSqlConnection(getDatabasePath("memoir.db")),
+                assets.open("schema/memoir_v1.sql").bufferedReader().use { it.readText() })
+            try {
+                val persona = PersonaStore(File(filesDir, "persona")) {
+                    assets.open("persona_templates/${it.fileName}").bufferedReader().use { reader -> reader.readText() }
+                }
+                return MemoirStudio(memoir, lexical, persona, DeterministicInterviewerEngine(memoir, lexical))
+                    .also { studio = it }
+            } catch (failure: Exception) {
+                memoir.close()
+                throw failure
+            }
+        } catch (failure: Exception) {
+            lexical.close()
+            throw failure
+        }
+    }
+}

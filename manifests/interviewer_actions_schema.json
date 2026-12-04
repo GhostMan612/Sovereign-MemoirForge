@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MemoirInterviewerAction",
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "LISTEN_MORE",
+        "PROBE",
+        "ECHO_BACK",
+        "LOG_METADATA",
+        "FLAG_CONTRADICTION"
+      ]
+    },
+    "spoken_text": {
+      "type": "string",
+      "maxLength": 240,
+      "description": "Single concise question or echo-back for TTS."
+    },
+    "echo_mode": {
+      "type": "string",
+      "enum": [
+        "RAW",
+        "POLISHED"
+      ]
+    },
+    "target_gap": {
+      "type": "string"
+    },
+    "extracted_entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "real_name"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PERSON",
+              "PLACE",
+              "EVENT"
+            ]
+          },
+          "real_name": {
+            "type": "string"
+          },
+          "mentioned_year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mentioned_age": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "new_open_loop": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

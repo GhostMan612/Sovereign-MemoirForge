@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "feat/**"]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  seed-and-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build and verify deterministic seed
+        run: python etl/build_seed_db.py
+      - name: Verify generated seed is bundled byte-for-byte
+        run: cmp etl/out/lexical_seed.db android/app/src/main/assets/lexical_seed.db
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned Android toolchain
+        run: sdkmanager "platforms;android-35" "build-tools;34.0.0"
+      - name: JVM tests and debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memoirforge-verification
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/outputs/apk/debug/*.apk
