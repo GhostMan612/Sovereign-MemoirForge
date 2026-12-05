@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sovereign.memoirforge.data.MemoirExportRequest
 import com.sovereign.memoirforge.ui.*
 import com.sovereign.memoirforge.voice.OrbState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +33,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         model = ViewModelProvider(this)[MemoirViewModel::class.java]
-        destination.value = DeepLinkDestination.fromUri(intent.dataString) ?: savedInstanceState?.getString("page") ?: "Orb"
+        val savedPage = savedInstanceState?.getString("page")?.let { if (it == "Persona") "Settings" else it }
+        destination.value = DeepLinkDestination.fromUri(intent.dataString) ?: savedPage ?: "Orb"
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFE5B985), secondary = Color(0xFF94C9C3),
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
                 val page by destination.collectAsStateWithLifecycle()
                 var draft by rememberSaveable { mutableStateOf("") }
                 var requestedHandsFree by remember { mutableStateOf(false) }
+                var pendingExport by remember { mutableStateOf<MemoirExportRequest?>(null) }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     if (it) model.startVoice(requestedHandsFree)
                     else model.run { reportError("Microphone permission denied. Text input remains available.") }
@@ -51,6 +54,13 @@ class MainActivity : ComponentActivity() {
                 val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) model.importModel(uri)
                     else model.run { reportError("No GGUF file was selected.") }
+                }
+                val exportPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("text/markdown")
+                ) { uri ->
+                    val request = pendingExport
+                    pendingExport = null
+                    if (uri != null && request != null) model.export(request, uri)
                 }
                 fun startVoice(handsFree: Boolean = false) {
                     if (state.loading) return
@@ -65,10 +75,15 @@ class MainActivity : ComponentActivity() {
                 }
                 Scaffold(bottomBar = {
                     NavigationBar {
-                        listOf("Orb", "Vault", "Persona").forEach { target ->
+                        listOf("Orb", "Vault", "Manuscript", "Settings").forEach { target ->
                             NavigationBarItem(selected = page == target,
                                 onClick = { model.stopAudio(); destination.value = target },
-                                icon = { Text(when (target) { "Orb" -> "◉"; "Vault" -> "▤"; else -> "◇" }) },
+                                icon = { Text(when (target) {
+                                    "Orb" -> "◉"
+                                    "Vault" -> "▤"
+                                    "Manuscript" -> "▦"
+                                    else -> "◇"
+                                }) },
                                 label = { Text(target) })
                         }
                     }
@@ -104,15 +119,12 @@ class MainActivity : ComponentActivity() {
                                         else -> Unit
                                     }
                                 },
-                                onHandsFree = { if (it) startVoice(true) else model.handsFree(false) },
                                 onStop = model::stopAudio,
-                                onSetupSpeech = model::setupOfflineSpeech,
                                 onRetry = model::retryTranscription,
                                 onPreset = { model.run { choosePreset(it) } },
                                 onNewSession = { model.run { newSession(it) } },
                                 onEndSession = { model.run { endSession() } },
                                 onDistill = model::distill,
-                                onEchoMode = { model.run { chooseEchoMode(it) } },
                                 onEcho = { model.readback(state.echoMode) }
                             )
                             "Vault" -> VaultScreen(state,
@@ -120,7 +132,28 @@ class MainActivity : ComponentActivity() {
                                 onScene = { id, title, body -> model.run { editScene(id, title, body) } },
                                 onResolve = { loop, utterance -> model.run { resolveLoop(loop, utterance) } },
                                 playingPath = playing, onPlay = model::playClip)
-                            else -> PersonaSettingsScreen(state,
+                            "Manuscript" -> ManuscriptScreen(state,
+                                playingPath = playing, onPlay = model::playClip,
+                                onCreateChapter = { title, era, summary -> model.run { createChapter(title, era, summary) } },
+                                onMoveChapter = { id, offset -> model.run { moveChapter(id, offset) } },
+                                onUpdateChapter = { chapter -> model.run { updateChapter(chapter) } },
+                                onCreateScene = { title, body, sources, chapterId, start, end ->
+                                    model.run { createScene(title, body, sources, chapterId, start, end) }
+                                },
+                                onSaveScene = { scene -> model.run { saveScene(scene) } },
+                                onUpdateEntity = { entity -> model.run { updateEntity(entity) } },
+                                onGrill = { question ->
+                                    draft = question
+                                    destination.value = "Orb"
+                                },
+                                onExport = { request ->
+                                    pendingExport = request
+                                    exportPicker.launch("memoirforge-export.md")
+                                })
+                            else -> PersonaSettingsScreen(state, voice, model.voiceAvailable,
+                                onHandsFree = { if (it) startVoice(true) else model.handsFree(false) },
+                                onEchoMode = { model.run { chooseEchoMode(it) } },
+                                onSetupSpeech = model::setupOfflineSpeech,
                                 onEdit = { kind, text -> model.run { editPersona(kind, text) } },
                                 onApply = { model.run { applyPersona() } },
                                 onDiscard = { model.run { discardPersona() } },

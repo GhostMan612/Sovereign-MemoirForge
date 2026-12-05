@@ -13,7 +13,8 @@ object DeepLinkDestination {
         when (parsed.host?.lowercase()) {
             "orb" -> "Orb"
             "vault" -> "Vault"
-            "settings" -> "Persona"
+            "manuscript" -> "Manuscript"
+            "settings", "persona" -> "Settings"
             else -> null
         }
     }.getOrNull()

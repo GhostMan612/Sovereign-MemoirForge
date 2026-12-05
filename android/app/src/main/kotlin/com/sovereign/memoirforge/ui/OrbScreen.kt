@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -17,14 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.sovereign.memoirforge.ai.EngineKind
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.GrillingPreset
 import com.sovereign.memoirforge.data.SessionStatus
-import com.sovereign.memoirforge.voice.EchoMode
 import com.sovereign.memoirforge.voice.OrbState
 import com.sovereign.memoirforge.voice.VoiceOrbState
 
@@ -32,15 +33,28 @@ import com.sovereign.memoirforge.voice.VoiceOrbState
 fun OrbScreen(
     state: StudioState, voice: VoiceOrbState, draft: String, voiceAvailable: Boolean,
     onDraft: (String) -> Unit, onSubmit: () -> Unit, onMic: () -> Unit,
-    onOrbTap: () -> Unit, onHandsFree: (Boolean) -> Unit, onStop: () -> Unit,
-    onSetupSpeech: () -> Unit, onRetry: () -> Unit,
+    onOrbTap: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit,
     onPreset: (GrillingPreset) -> Unit, onNewSession: (String) -> Unit, onEndSession: () -> Unit,
-    onDistill: () -> Unit, onEchoMode: (EchoMode) -> Unit, onEcho: () -> Unit
+    onDistill: () -> Unit, onEcho: () -> Unit
 ) {
     var title by rememberSaveable { mutableStateOf("") }
+    var promptEra by rememberSaveable { mutableStateOf<String?>(null) }
+    var promptSense by rememberSaveable { mutableStateOf<String?>(null) }
+    var promptIndex by rememberSaveable { mutableIntStateOf(0) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(voice.orb) {
+        if (voice.orb in setOf(OrbState.LISTENING, OrbState.SPEAKING, OrbState.DISTILL))
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
     val idle = !state.loading && state.orb == OrbState.IDLE
     val sessionEditable = idle && voice.pendingClip == null
     val turns = state.vault.utterances.filter { it.sessionId == state.activeSessionId }
+    val promptEras = remember(state.proustPrompts) { state.proustPrompts.map { it.eraTag }.distinct() }
+    val promptSenses = remember(state.proustPrompts) { state.proustPrompts.map { it.sense }.distinct() }
+    val prompts = state.proustPrompts.filter { prompt ->
+        (promptEra == null || prompt.eraTag == promptEra) && (promptSense == null || prompt.sense == promptSense)
+    }
+    val currentPrompt = prompts.getOrNull(if (prompts.isEmpty()) 0 else promptIndex % prompts.size)
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -53,12 +67,6 @@ fun OrbScreen(
             Text(state.engine.badge, color = if (state.engine.ready)
                 MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge)
-            if (state.engine.lastTurnEngine != null) Text(
-                if (state.engine.lastTurnEngine == EngineKind.LLAMA_CPP)
-                    "Last route · native GGUF constrained sampling"
-                else "Last route · deterministic fallback" +
-                    (state.engine.fallbackReason?.let { " · $it" } ?: ""),
-                style = MaterialTheme.typography.bodySmall)
         }
         item {
             Box(Modifier.fillMaxWidth().height(142.dp), contentAlignment = Alignment.Center) {
@@ -79,14 +87,42 @@ fun OrbScreen(
                 }
             }
         }
+        if (idle && currentPrompt != null) item(key = "proust-deck") {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Proust prompt deck", style = MaterialTheme.typography.titleMedium)
+                    Text(currentPrompt.promptText)
+                    Text("${currentPrompt.eraTag} · ${currentPrompt.sense}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item(key = "prompt-era-all") {
+                            FilterChip(promptEra == null, { promptEra = null; promptIndex = 0 },
+                                label = { Text("All eras") })
+                        }
+                        items(promptEras, key = { "prompt-era-$it" }) { era ->
+                            FilterChip(promptEra == era, { promptEra = era; promptIndex = 0 },
+                                label = { Text(era) })
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item(key = "prompt-sense-all") {
+                            FilterChip(promptSense == null, { promptSense = null; promptIndex = 0 },
+                                label = { Text("All senses") })
+                        }
+                        items(promptSenses, key = { "prompt-sense-$it" }) { sense ->
+                            FilterChip(promptSense == sense, { promptSense = sense; promptIndex = 0 },
+                                label = { Text(sense) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { promptIndex++ }) { Text("Another prompt") }
+                        Button(onClick = { onDraft(currentPrompt.promptText) }) { Text("Use as starter") }
+                    }
+                }
+            }
+        }
         item {
             Text(voice.status, style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Hands-free interview")
-                Switch(checked = voice.handsFree, onCheckedChange = onHandsFree,
-                    enabled = !state.loading && (voiceAvailable || voice.handsFree))
-            }
             if (voice.orb != OrbState.IDLE) OutlinedButton(onClick = onStop) { Text("Stop audio") }
             if (voice.partialTranscript.isNotBlank()) Text("Live transcript: ${voice.partialTranscript}")
             if (voice.pendingClip != null && idle)
@@ -95,7 +131,6 @@ fun OrbScreen(
                         color = MaterialTheme.colorScheme.secondary)
                     TextButton(onClick = onRetry) { Text("Retry saved transcript") }
                 }
-            TextButton(onClick = onSetupSpeech, enabled = idle) { Text("Offline speech setup") }
         }
         item {
             Text("Interview style", style = MaterialTheme.typography.titleMedium)
@@ -152,26 +187,18 @@ fun OrbScreen(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                EchoMode.entries.forEach { mode ->
-                    FilterChip(state.echoMode == mode, { onEchoMode(mode) }, enabled = idle,
-                        label = { Text(mode.name) })
-                }
-                TextButton(onClick = onEcho, enabled = idle && state.vault.utterances.isNotEmpty()) { Text("Read aloud") }
+            TextButton(onClick = onEcho, enabled = idle && state.vault.utterances.isNotEmpty()) {
+                Text("Read aloud · ${state.echoMode.name}")
             }
-            Text("RAW reads original words; POLISHED reads the separate scene. Speech uses an offline TTS voice.",
+            Text("Readback mode and voice tuning live in Settings.",
                 style = MaterialTheme.typography.bodySmall)
-        }
-        if (state.recall.isNotEmpty()) item {
-            Text("Earlier memories · FTS5 recall", style = MaterialTheme.typography.titleMedium)
-            state.recall.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
         if (state.crutches.isNotEmpty()) item {
             Text("Craft notes · suggestions, not rewrites", style = MaterialTheme.typography.titleMedium)
             state.crutches.forEach { Text("${it.phrase}: ${it.coachingTip}", style = MaterialTheme.typography.bodySmall) }
         }
         item { Text("Live transcript · immutable sources", style = MaterialTheme.typography.titleMedium) }
-        if (turns.isEmpty()) item { Text(state.prompt.ifBlank { "Start with a place you can still picture." }) }
+        if (turns.isEmpty()) item { Text("Start with a place you can still picture.") }
         items(turns, key = { it.id }) { utterance ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
@@ -180,11 +207,6 @@ fun OrbScreen(
                     Text(utterance.verbatimText)
                 }
             }
-        }
-        if (state.sensoryVerbs.isNotEmpty()) item {
-            Text("Sensory verb shelf", style = MaterialTheme.typography.titleMedium)
-            Text(state.sensoryVerbs.take(8).joinToString(" · ") { it.word },
-                color = MaterialTheme.colorScheme.primary)
         }
     }
 }

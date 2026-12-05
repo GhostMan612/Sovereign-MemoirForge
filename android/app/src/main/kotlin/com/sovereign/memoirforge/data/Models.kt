@@ -36,6 +36,33 @@ data class OpenLoop(
     val id: Long, val question: String, val topicTag: String, val priority: Int,
     val resolvedByUtteranceId: Long?, val createdAt: Long
 )
+data class EntityMentionView(
+    val entityId: Long, val entityName: String, val entityType: EntityType,
+    val utteranceId: Long, val utteranceText: String, val utteranceAudioPath: String?,
+    val sceneId: Long?, val mentionedYear: Int?, val mentionedAge: Int?
+)
+data class TimelineConflict(
+    val entityId: Long, val entityName: String, val entityType: EntityType,
+    val first: EntityMentionView, val second: EntityMentionView, val explanation: String
+)
+data class GapRadar(
+    val conflicts: List<TimelineConflict> = emptyList(),
+    val loops: List<OpenLoop> = emptyList()
+)
+data class ProseSuggestion(val label: String, val replacement: String)
+data class ProseHit(
+    val start: Int, val end: Int, val phrase: String, val category: String,
+    val coachingTip: String, val suggestions: List<ProseSuggestion> = emptyList()
+)
+data class ProseLexicon(
+    val crutches: List<CrutchWord> = emptyList(),
+    val sensoryVerbs: List<Lexeme> = emptyList(),
+    val synonyms: Map<String, List<String>> = emptyMap()
+)
+data class MemoirExportRequest(
+    val title: String, val chapterId: Long? = null, val usePseudonyms: Boolean = false,
+    val includeAppendix: Boolean = false, val includeMetadata: Boolean = true
+)
 data class CrutchWord(val phrase: String, val category: String, val coachingTip: String)
 data class Lexeme(
     val word: String, val pos: String, val definition: String, val etymology: String,
@@ -48,5 +75,6 @@ data class VaultSnapshot(
     val chapters: List<Chapter> = emptyList(),
     val scenes: List<Scene> = emptyList(),
     val entities: List<Entity> = emptyList(),
-    val openLoops: List<OpenLoop> = emptyList()
+    val openLoops: List<OpenLoop> = emptyList(),
+    val mentions: List<EntityMentionView> = emptyList()
 )

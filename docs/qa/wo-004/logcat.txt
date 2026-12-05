@@ -1,0 +1,205 @@
+12-04 23:53:31.685 10410 10410 I ign.memoirforge: Late-enabling -Xcheck:jni
+12-04 23:53:31.739 10410 10410 I ign.memoirforge: Using generational CollectorTypeCMC GC.
+12-04 23:53:31.889 10410 10410 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-04 23:53:32.691 10410 10410 D nativeloader: Configuring clns-9 for other apk /data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/lib/arm64:/data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.sovereign.memoirforge
+12-04 23:53:32.705 10410 10410 D CompatChangeReporter: Compat change id reported: 202956589; UID 10522; state: ENABLED
+12-04 23:53:32.723 10410 10410 I ign.memoirforge: AssetManager2(0xb400006fda6ac728) locale list changing from [] to [en-US]
+12-04 23:53:32.740 10410 10410 V GraphicsEnvironment: Currently set values for:
+12-04 23:53:32.741 10410 10410 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-04 23:53:32.741 10410 10410 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-04 23:53:32.741 10410 10410 V GraphicsEnvironment: com.sovereign.memoirforge is not listed in per-application setting
+12-04 23:53:32.741 10410 10410 V GraphicsEnvironment: ANGLE allowlist from config:
+12-04 23:53:32.741 10410 10410 V GraphicsEnvironment: com.sovereign.memoirforge is not listed in ANGLE allowlist or settings, returning default
+12-04 23:53:32.751 10410 10410 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-04 23:53:32.784 10410 10410 D CompatChangeReporter: Compat change id reported: 279646685; UID 10522; state: ENABLED
+12-04 23:53:32.794 10410 10410 I Typeface: updateThemeFont new=SpaceGrotesk;old=sans-serif;new=SpaceGrotesk-Stacked;old=
+12-04 23:53:32.808 10410 10410 I ign.memoirforge: AssetManager2(0xb400006fda6aca28) locale list changing from [] to [en-US]
+12-04 23:53:32.828 10410 10410 E ashmem  : Pinning is deprecated since Android Q. Please use trim or other methods.
+12-04 23:53:32.907 10410 10410 D CompatChangeReporter: Compat change id reported: 309578419; UID 10522; state: ENABLED
+12-04 23:53:32.912 10410 10498 I DisplayManager: Choreographer implicitly registered for the refresh rate.
+12-04 23:53:32.914 10410 10498 D libMEOW : meow new tls: 0xb400006ee4facf00
+12-04 23:53:32.915 10410 10410 D DesktopModeFlags: Toggle override initialized to: OVERRIDE_UNSET
+12-04 23:53:32.915 10410 10498 D libMEOW : meow reload base cfg path: na
+12-04 23:53:32.915 10410 10498 D libMEOW : meow reload overlay cfg path: na
+12-04 23:53:32.916 10410 10498 W QT      : qt_process_init() called
+12-04 23:53:32.917 10410 10498 E QT      : [QT]file does not exist
+12-04 23:53:32.917 10410 10498 W QT      : Support!!
+12-04 23:53:32.917 10410 10498 D libMEOW : applied 0 plugin for [com.sovereign.memoirforge].
+12-04 23:53:32.965 10410 10410 D CompatChangeReporter: Compat change id reported: 352594277; UID 10522; state: ENABLED
+12-04 23:53:33.007 10410 10410 D CompatChangeReporter: Compat change id reported: 349153669; UID 10522; state: ENABLED
+12-04 23:53:33.035 10410 10498 I HWUI    : setGrContext nullptr-->validptr
+12-04 23:53:33.179 10410 10506 D nativeloader: Load /data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk!/lib/arm64-v8a/libsqliteJni.so using class loader ns clns-9 (caller=/data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk!7): ok
+12-04 23:53:33.352 10410 10506 D nativeloader: Load /data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk!/lib/arm64-v8a/libmemoirforge_llama.so using class loader ns clns-9 (caller=/data/app/~~UmU7CqxXzUd7B2h-JpWOQg==/com.sovereign.memoirforge-oOyJFJHShXnlOhmnURS4wg==/base.apk!3): ok
+12-04 23:53:33.480 10410 10506 D CompatChangeReporter: Compat change id reported: 312399441; UID 10522; state: ENABLED
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Common causes for lock verification issues are non-optimized dex code
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: and incorrect proguard optimizations.
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Method java.lang.Object androidx.compose.runtime.snapshots.SnapshotStateList.mutate(kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 23:53:33.524 10410 10410 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: loaded meta data with 26 key-value pairs and 291 tensors from /data/user/0/com.sovereign.memoirforge/files/models/qwen2.5-0.5b-instruct-q4_k_m.gguf (version GGUF V3 (latest))
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   0:                       general.architecture str              = qwen2
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   1:                               general.type str              = model
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   2:                               general.name str              = qwen2.5-0.5b-instruct
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   3:                            general.version str              = v0.1
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   4:                           general.finetune str              = qwen2.5-0.5b-instruct
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   5:                         general.size_label str              = 630M
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   6:                          qwen2.block_count u32              = 24
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   7:                       qwen2.context_length u32              = 32768
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   8:                     qwen2.embedding_length u32              = 896
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv   9:                  qwen2.feed_forward_length u32              = 4864
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  10:                 qwen2.attention.head_count u32              = 14
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  11:              qwen2.attention.head_count_kv u32              = 2
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  12:                       qwen2.rope.freq_base f32              = 1000000.000000
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  13:     qwen2.attention.layer_norm_rms_epsilon f32              = 0.000001
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  14:                          general.file_type u32              = 15
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  15:                       tokenizer.ggml.model str              = gpt2
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  16:                         tokenizer.ggml.pre str              = qwen2
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  17:                      tokenizer.ggml.tokens arr[str,151936]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  18:                  tokenizer.ggml.token_type arr[i32,151936]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  19:                      tokenizer.ggml.merges arr[str,151387]  = ["─á ─á", "─á─á ─á─á", "i n", "─á t",...
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  20:                tokenizer.ggml.eos_token_id u32              = 151645
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  21:            tokenizer.ggml.padding_token_id u32              = 151643
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  22:                tokenizer.ggml.bos_token_id u32              = 151643
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  23:               tokenizer.ggml.add_bos_token bool             = false
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  24:                    tokenizer.chat_template str              = {%- if tools %}\n    {{- '<|im_start|>...
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - kv  25:               general.quantization_version u32              = 2
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - type  f32:  121 tensors
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - type q5_0:  133 tensors
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - type q8_0:   13 tensors
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - type q4_K:   12 tensors
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: llama_model_loader: - type q6_K:   12 tensors
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: print_info: file format = GGUF V3 (latest)
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: print_info: file type   = Q4_K - Medium
+12-04 23:53:33.648 10410 10506 I MemoirForgeLlamaNative: print_info: file size   = 462.96 MiB (6.16 BPW)
+12-04 23:53:33.890 10410 10410 E ign.memoirforge: [perfctl] 10410 10410 FPSGO ver:0
+12-04 23:53:33.890 10410 10410 E ign.memoirforge: [perfctl] 0 0 0 0
+12-04 23:53:33.890 10410 10410 D BufferQueueConsumer: [](id:28aa00000000,api:0,p:-1,c:10410) connect: controlledByApp=false
+12-04 23:53:33.892 10410 10410 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:0) constructor()
+12-04 23:53:33.893 10410 10410 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:0) update width=720 height=1604 format=-1 mTransformHint=0
+12-04 23:53:34.007 10410 10506 I MemoirForgeLlamaNative: load: 0 unused tokens
+12-04 23:53:34.011 10410 10506 W MemoirForgeLlamaNative: load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load: printing all EOG tokens:
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 128247 ('</s>')
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 151643 ('<|endoftext|>')
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 151645 ('<|im_end|>')
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 151662 ('<|fim_pad|>')
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 151663 ('<|repo_name|>')
+12-04 23:53:34.105 10410 10506 I MemoirForgeLlamaNative: load:   - 151664 ('<|file_sep|>')
+12-04 23:53:34.106 10410 10506 I MemoirForgeLlamaNative: load: special tokens cache size = 23
+12-04 23:53:34.178 10410 10506 I MemoirForgeLlamaNative: load: token to piece cache size = 0.9310 MB
+12-04 23:53:34.178 10410 10506 I MemoirForgeLlamaNative: print_info: arch                  = qwen2
+12-04 23:53:34.178 10410 10506 I MemoirForgeLlamaNative: print_info: vocab_only            = 0
+12-04 23:53:34.178 10410 10506 I MemoirForgeLlamaNative: print_info: no_alloc              = 0
+12-04 23:53:34.178 10410 10506 I MemoirForgeLlamaNative: print_info: n_ctx_train           = 32768
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_inp            = 896
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd                = 896
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_out            = 896
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_layer               = 24
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_layer_all           = 24
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_head                = 14
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_head_kv             = 2
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_rot                 = 64
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_swa                 = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: is_swa_any            = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: non_causal_type       = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_head_k         = 64
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_head_v         = 64
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_gqa                 = 7
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_k_gqa          = 128
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_embd_v_gqa          = 128
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_norm_eps            = 0.0e+00
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_norm_rms_eps        = 1.0e-06
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_clamp_kqv           = 0.0e+00
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_max_alibi_bias      = 0.0e+00
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_logit_scale         = 0.0e+00
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_attn_scale          = 0.0e+00
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: f_attn_value_scale    = 0.0000
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_ff                  = 4864
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_expert              = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_expert_used         = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_expert_groups       = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_group_used          = 0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: causal attn           = 1
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: pooling type          = -1
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: rope type             = 2
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: rope scaling          = linear
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: freq_base_train       = 1000000.0
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: freq_scale_train      = 1
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_ctx_orig_yarn       = 32768
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: rope_yarn_log_mul     = 0.0000
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: rope_finetuned        = unknown
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: model type            = 1B
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: model params          = 630.17 M
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: general.name          = qwen2.5-0.5b-instruct
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: vocab type            = BPE
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_vocab               = 151936
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: n_merges              = 151387
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: BOS token             = 151643 '<|endoftext|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOS token             = 151645 '<|im_end|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOT token             = 151645 '<|im_end|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: PAD token             = 151643 '<|endoftext|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: LF token              = 198 '─è'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM PRE token         = 151659 '<|fim_prefix|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM SUF token         = 151661 '<|fim_suffix|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM MID token         = 151660 '<|fim_middle|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM PAD token         = 151662 '<|fim_pad|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM REP token         = 151663 '<|repo_name|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: FIM SEP token         = 151664 '<|file_sep|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 128247 '</s>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 151643 '<|endoftext|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 151645 '<|im_end|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 151662 '<|fim_pad|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 151663 '<|repo_name|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: EOG token             = 151664 '<|file_sep|>'
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: print_info: max token length      = 256
+12-04 23:53:34.179 10410 10506 I MemoirForgeLlamaNative: load_tensors: loading model tensors, this can take a while... (load_mode = mmap)
+12-04 23:53:34.401 10410 10498 E HWUI    : fbcNotifySbeRescue error: undefined symbol: fbcNotifySbeRescue
+12-04 23:53:34.401 10410 10498 E HWUI    : fbcNotifyHintFrame error: undefined symbol: fbcNotifyHintFrame
+12-04 23:53:34.401 10410 10498 E HWUI    : updateSbeFeatureOption error: undefined symbol: updateSbeFeatureOption
+12-04 23:53:34.406 10410 10498 I GrallocExtra: gralloc_extra_query:is_SW3D 0
+12-04 23:53:34.407 10410 10498 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:1) acquireNextBufferLocked size=720x1604 mFrameNumber=1 applyTransaction=true mTimestamp=312720955087869(auto) mPendingTransactions.size=0 graphicBufferId=44710609551366 transform=0
+12-04 23:53:34.422 10410 10439 I HWUI    : Davey! duration=1611ms; Flags=1, FrameTimelineVsyncId=108484533, IntendedVsync=312719345651465, Vsync=312719595337175, InputEventId=0, HandleInputStart=312719604310869, AnimationStart=312719604319869, PerformTraversalsStart=312719604542946, DrawStart=312720511147869, FrameDeadline=312719366318132, FrameStartTime=312719603929946, FrameInterval=16645714, WorkloadTarget=20666667, SyncQueued=312720553722638, SyncStart=312720553967177, IssueDrawCommandsStart=312720554375177, SwapBuffers=312720949488407, FrameCompleted=312720957226869, DequeueBufferDuration=37000, QueueBufferDuration=1373462, GpuCompleted=312720954973100, SwapBuffersCompleted=312720957226869, DisplayPresentTime=0, CommandSubmissionCompleted=312720949488407,
+12-04 23:53:34.429 10410 10410 I Choreographer: Skipped 79 frames!  The application may be doing too much work on its main thread.
+12-04 23:53:34.506 10410 10410 D InsetsController: hide(ime(), fromIme=false)
+12-04 23:53:34.508 10410 10410 I ImeTracker: com.sovereign.memoirforge:eed9da37: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-04 23:53:34.509 10410 10439 I HWUI    : Davey! duration=1354ms; Flags=0, FrameTimelineVsyncId=108484563, IntendedVsync=312719662121539, Vsync=312720977432829, InputEventId=0, HandleInputStart=312720978479869, AnimationStart=312720978485330, PerformTraversalsStart=312721003366330, DrawStart=312721008678561, FrameDeadline=312721014243818, FrameStartTime=312720978045638, FrameInterval=16649510, WorkloadTarget=20666667, SyncQueued=312721011517715, SyncStart=312721011573638, IssueDrawCommandsStart=312721011659561, SwapBuffers=312721013475254, FrameCompleted=312721016489330, DequeueBufferDuration=14692, QueueBufferDuration=635384, GpuCompleted=312721016046638, SwapBuffersCompleted=312721016489330, DisplayPresentTime=0, CommandSubmissionCompleted=312721013475254,
+12-04 23:53:36.068 10410 10506 I MemoirForgeLlamaNative: load_tensors:   CPU_Mapped model buffer size =   462.96 MiB
+12-04 23:53:36.078 10410 10506 I MemoirForgeLlamaNative: llama_context: constructing llama_context
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_seq_max             = 1
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_ctx                 = 2048
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_ctx_seq             = 2048
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_batch               = 128
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_ubatch              = 128
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: causal_attn           = 1
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: flash_attn            = auto
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: kv_unified            = false
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: freq_base             = 1000000.0
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: freq_scale            = 1
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_rs_seq              = 0
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_outputs_max         = 128
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_outputs_max_per_seq = 1
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context: n_ctx_seq (2048) < n_ctx_train (32768) -- the full capacity of the model will not be utilized
+12-04 23:53:36.079 10410 10506 I MemoirForgeLlamaNative: llama_context:        CPU  output buffer size =     0.58 MiB
+12-04 23:53:36.099 10410 10506 I MemoirForgeLlamaNative: llama_kv_cache:        CPU KV buffer size =    24.00 MiB
+12-04 23:53:36.099 10410 10506 I MemoirForgeLlamaNative: llama_kv_cache: size =   24.00 MiB (  2048 cells,  24 layers,  1/1 seqs), K (f16):   12.00 MiB, V (f16):   12.00 MiB
+12-04 23:53:36.099 10410 10506 I MemoirForgeLlamaNative: llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 64
+12-04 23:53:36.099 10410 10506 I MemoirForgeLlamaNative: llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 64
+12-04 23:53:36.099 10410 10506 I MemoirForgeLlamaNative: sched_reserve: reserving ...
+12-04 23:53:36.101 10410 10506 I MemoirForgeLlamaNative: resolve_fused_ops: Flash Attention enabled
+12-04 23:53:36.101 10410 10506 I MemoirForgeLlamaNative: resolve_fused_ops: resolving fused DeepSeek V4 HC support:
+12-04 23:53:36.102 10410 10506 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC pre enabled
+12-04 23:53:36.103 10410 10506 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC comb enabled
+12-04 23:53:36.104 10410 10506 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC post enabled
+12-04 23:53:36.118 10410 10506 I MemoirForgeLlamaNative: sched_reserve:        CPU compute buffer size =    76.88 MiB
+12-04 23:53:36.118 10410 10506 I MemoirForgeLlamaNative: sched_reserve: graph: nodes = 825, splits = 1, input objects = 4, input tensors = 9
+12-04 23:53:36.118 10410 10506 I MemoirForgeLlamaNative: sched_reserve: reserve took 19.11 ms, sched copies = 1
+12-04 23:53:36.119 10410 10506 I MemoirForgeLlama: load_ms=2622 model_load_count=1 n_ctx=2048 threads=2 gpu_layers=0
+12-04 23:53:36.225 10410 10417 I ign.memoirforge: Compiler allocated 5511KB to compile void android.view.ViewRootImpl.performTraversals()
+12-04 23:53:38.370 10410 10665 D ProfileInstaller: Installing profile for com.sovereign.memoirforge
+12-04 23:53:39.231 10410 10628 D LibMBrainProxy: Init Paramters
+12-04 23:53:39.232 10410 10628 W ServiceManagerCppClient: Failed to get isDeclared for vendor.mediatek.hardware.mbrain.IMBrain/default: Status(-1, EX_SECURITY): 'SELinux denied for service.'
+12-04 23:53:39.346 10410 10418 I ign.memoirforge: NativeAlloc concurrent mark compact GC freed 6892KB AllocSpace bytes, 11(364KB) LOS objects, 49% free, 5041KB/10083KB, paused 28.966ms,4.260ms total 91.962ms
+12-04 23:53:58.251 10410 10506 I MemoirForgeLlama: prefix_ms=22091 prefix_tokens=471 cache_hit=0 model_load_count=1

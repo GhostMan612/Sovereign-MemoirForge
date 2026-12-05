@@ -9,6 +9,7 @@ import com.sovereign.memoirforge.ai.InterviewTurnContext
 import com.sovereign.memoirforge.ai.MemoirLlmEngine
 import com.sovereign.memoirforge.ai.ModelStorageManager
 import com.sovereign.memoirforge.data.*
+import com.sovereign.memoirforge.editor.MemoirExporter
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.persona.PersonaStore
 import com.sovereign.memoirforge.voice.*
@@ -30,10 +31,9 @@ data class StudioState(
     val prefixHash: String = "",
     val reply: String = "",
     val actionJson: String = "",
-    val recall: List<String> = emptyList(),
     val crutches: List<CrutchWord> = emptyList(),
-    val sensoryVerbs: List<Lexeme> = emptyList(),
-    val prompt: String = "",
+    val proseLexicon: ProseLexicon = ProseLexicon(),
+    val proustPrompts: List<ProustPrompt> = emptyList(),
     val engine: EngineStatus = EngineStatus(),
     val error: String? = null
 )
@@ -62,7 +62,7 @@ class MemoirStudio(
         val active = memoir.sessions().firstOrNull { it.status == SessionStatus.RECORDING }
         _state.value = _state.value.copy(loading = false, activeSessionId = active?.id,
             preset = active?.preset ?: GrillingPreset.SENSORY,
-            sensoryVerbs = lexical.sensoryVerbs(), prompt = lexical.proustPrompts().firstOrNull()?.promptText.orEmpty())
+            proseLexicon = lexical.proseLexicon(), proustPrompts = lexical.proustPrompts())
     }
 
     suspend fun importModel(open: () -> InputStream?) = operation(refreshVault = false) {
@@ -91,7 +91,7 @@ class MemoirStudio(
         check(machine.state.value == OrbState.IDLE) { "Finish the current turn first" }
         _state.value.activeSessionId?.let { memoir.finishSession(it) }
         val id = memoir.createSession(title, _state.value.preset)
-        _state.value = _state.value.copy(activeSessionId = id, reply = "", recall = emptyList())
+        _state.value = _state.value.copy(activeSessionId = id, reply = "")
     }
 
     suspend fun endSession() = operation {
@@ -127,7 +127,6 @@ class MemoirStudio(
             confidence = if (clip == null) Confidence.VERIFIED else Confidence.FUZZY)
         val conflicts = memoir.recordKnownMentions(utteranceId, text)
         val retrieved = memoir.searchUtterances(text, utteranceId)
-        val recall = retrieved.map { it.verbatimText }
         val recallOldestFirst = retrieved.sortedWith(compareBy<Utterance> { it.createdAt }.thenBy { it.id })
             .map { it.verbatimText }
         val crutches = lexical.scanCrutches(text)
@@ -160,7 +159,7 @@ class MemoirStudio(
             }
         }
         _state.value = _state.value.copy(reply = reply ?: "Keep going. Your words are saved.",
-            actionJson = action.toJson().toString(), recall = recall, crutches = crutches)
+            actionJson = action.toJson().toString(), crutches = crutches)
         if (!voiceManaged && reply == null) {
             transition(OrbState.LISTENING)
             machine.cancel()
@@ -219,8 +218,31 @@ class MemoirStudio(
         memoir.upsertEntity(type, realName, pseudonym, existing?.relationship.orEmpty(), existing?.notesMd.orEmpty())
     }
 
+    suspend fun updateEntity(entity: Entity) = operation { memoir.updateEntity(entity) }
+
+    suspend fun createChapter(title: String, eraLabel: String, summaryMd: String) = operation {
+        memoir.createChapter(title, eraLabel, summaryMd)
+    }
+
+    suspend fun updateChapter(chapter: Chapter) = operation { memoir.updateChapter(chapter) }
+    suspend fun moveChapter(id: Long, offset: Int) = operation { memoir.moveChapter(id, offset) }
+
+    suspend fun createScene(title: String, markdown: String, sources: List<Long>, chapterId: Long?,
+                            yearStart: Int?, yearEnd: Int?) = operation {
+        memoir.createScene(title, markdown, sources, chapterId, yearStart, yearEnd)
+    }
+
+    suspend fun saveScene(scene: Scene) = operation { memoir.updateScene(scene) }
+
     suspend fun editScene(id: Long, title: String, markdown: String) = operation {
         memoir.updateScene(memoir.scenes().single { it.id == id }.copy(title = title, polishedMd = markdown))
+    }
+
+    suspend fun writeExport(request: MemoirExportRequest, write: (String) -> Unit) = operation(refreshVault = false) {
+        val markdown = MemoirExporter.export(memoir.snapshot(), request)
+        write(markdown)
+        _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
+            "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
     }
 
     suspend fun resolveLoop(id: Long, utteranceId: Long) = operation { memoir.resolveOpenLoop(id, utteranceId) }

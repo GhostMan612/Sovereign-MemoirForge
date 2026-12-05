@@ -8,10 +8,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeepLinkDestinationTest {
-    @Test fun threeQaLinksResolveDeterministically() {
+    @Test fun qaLinksResolveDeterministically() {
         assertEquals("Orb", DeepLinkDestination.fromUri("memoirforge://orb"))
         assertEquals("Vault", DeepLinkDestination.fromUri("memoirforge://vault"))
-        assertEquals("Persona", DeepLinkDestination.fromUri("memoirforge://settings"))
+        assertEquals("Manuscript", DeepLinkDestination.fromUri("memoirforge://manuscript"))
+        assertEquals("Settings", DeepLinkDestination.fromUri("memoirforge://settings"))
+        assertEquals("Settings", DeepLinkDestination.fromUri("memoirforge://persona"))
     }
     @Test fun externalSchemesAndArbitraryPathsCannotOpenVaultFiles() {
         assertNull(DeepLinkDestination.fromUri("https://vault"))

@@ -7,16 +7,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.ai.ModelCatalog
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.persona.PersonaFile
+import com.sovereign.memoirforge.voice.EchoMode
 import com.sovereign.memoirforge.voice.OrbState
+import com.sovereign.memoirforge.voice.VoiceOrbState
 
 @Composable
 fun PersonaSettingsScreen(
-    state: StudioState, onEdit: (PersonaFile, String) -> Unit,
+    state: StudioState, voice: VoiceOrbState, voiceAvailable: Boolean,
+    onHandsFree: (Boolean) -> Unit, onEchoMode: (EchoMode) -> Unit, onSetupSpeech: () -> Unit,
+    onEdit: (PersonaFile, String) -> Unit,
     onApply: () -> Unit, onDiscard: () -> Unit, onImportModel: () -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
@@ -26,6 +31,31 @@ fun PersonaSettingsScreen(
             Text("Edits stay buffered until Apply. The resident engine is not unloaded or restarted.")
             Text("Apply re-encodes only the static KV prefix. Keystrokes never touch model weights.",
                 style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("INTERVIEW & READBACK", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Hands-free interview", Modifier.weight(1f))
+                        Switch(checked = voice.handsFree, onCheckedChange = onHandsFree,
+                            enabled = !state.loading && (voiceAvailable || voice.handsFree))
+                    }
+                    Text("Echo mode", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EchoMode.entries.forEach { mode ->
+                            FilterChip(state.echoMode == mode, { onEchoMode(mode) },
+                                enabled = !state.loading && state.orb == OrbState.IDLE,
+                                label = { Text(mode.name) })
+                        }
+                    }
+                    Text("RAW reads original words. POLISHED reads the separate scene.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onSetupSpeech, enabled = !state.loading && state.orb == OrbState.IDLE) {
+                        Text("Offline speech setup")
+                    }
+                }
+            }
         }
         item {
             val engine = state.engine

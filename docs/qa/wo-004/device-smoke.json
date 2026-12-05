@@ -1,0 +1,23 @@
+﻿{
+    "serial":  "ZT4222BMWN",
+    "model":  "moto g - 2025",
+    "manufacturer":  "motorola",
+    "android":  "16",
+    "sdk":  "36",
+    "capturedFrom":  "12-04 23:53:31.000",
+    "processIds":  [
+                       "10410"
+                   ],
+    "fatalCrashes":  0,
+    "crashBufferLines":  0,
+    "linkerErrors":  0,
+    "sqliteExceptions":  0,
+    "screenshots":  [
+                        "orb.png",
+                        "vault.png",
+                        "manuscript.png",
+                        "settings.png"
+                    ],
+    "apkSha256":  "1f4cb3e1c7b27a038e6228025e338ead85a21c0f82f42fbd1c69cd8ceb168f75",
+    "apkBytes":  19542119
+}

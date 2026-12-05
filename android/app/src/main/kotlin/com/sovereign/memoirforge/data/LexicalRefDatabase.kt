@@ -49,6 +49,16 @@ class LexicalRefDatabase(private val sql: SqlConnection) : Closeable {
         }
 
     @Synchronized
+    fun proseLexicon(): ProseLexicon {
+        val synonymRows = sql.query("SELECT l.word AS lexeme_word, s.synonym_word AS synonym_word " +
+            "FROM synonyms s JOIN lexemes l ON l.id = s.lexeme_id " +
+            "ORDER BY l.word COLLATE NOCASE, s.intensity, s.id")
+        val synonyms = synonymRows.groupBy { it.text("lexeme_word").lowercase(Locale.ROOT) }
+            .mapValues { (_, rows) -> rows.map { it.text("synonym_word") }.distinct() }
+        return ProseLexicon(crutchWords(), sensoryVerbs(), synonyms)
+    }
+
+    @Synchronized
     override fun close() = sql.close()
 
     private fun lexeme(row: SqlRow) = Lexeme(row.text("word"), row.text("pos"), row.text("definition"),

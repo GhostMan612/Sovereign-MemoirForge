@@ -119,6 +119,23 @@ class MemoirDatabase(
     fun deleteChapter(id: Long) = sql.execute("DELETE FROM chapters WHERE id = ?", listOf(id))
 
     @Synchronized
+    fun moveChapter(id: Long, offset: Int) {
+        require(offset == -1 || offset == 1) { "A chapter moves one position at a time" }
+        val ordered = chapters().toMutableList()
+        val index = ordered.indexOfFirst { it.id == id }
+        require(index >= 0) { "Unknown chapter" }
+        val target = index + offset
+        if (target !in ordered.indices) return
+        ordered.add(target, ordered.removeAt(index))
+        sql.transaction {
+            ordered.forEachIndexed { position, chapter ->
+                if (chapter.orderIndex != position)
+                    sql.execute("UPDATE chapters SET order_index = ? WHERE id = ?", listOf(position, chapter.id))
+            }
+        }
+    }
+
+    @Synchronized
     fun createScene(
         title: String, polishedMd: String, sources: List<Long>, chapterId: Long? = null,
         yearStart: Int? = null, yearEnd: Int? = null
@@ -197,6 +214,13 @@ class MemoirDatabase(
     }
 
     @Synchronized
+    fun updateEntity(entity: Entity) {
+        require(entity.realName.isNotBlank())
+        sql.execute("UPDATE entities SET pseudonym = ?, relationship = ?, notes_md = ? WHERE id = ?",
+            listOf(entity.pseudonym, entity.relationship, entity.notesMd, entity.id))
+    }
+
+    @Synchronized
     fun deleteEntity(id: Long) = sql.execute("DELETE FROM entities WHERE id = ?", listOf(id))
 
     @Synchronized
@@ -215,6 +239,17 @@ class MemoirDatabase(
         sql.query("SELECT * FROM entity_mentions WHERE entity_id = ? ORDER BY id", listOf(entityId)).map {
             EntityMention(it.long("id"), it.long("entity_id"), it.long("utterance_id"), it.optionalLong("scene_id"),
                 it.optionalInt("mentioned_age"), it.optionalInt("mentioned_year"))
+        }
+
+    @Synchronized
+    fun mentionViews(): List<EntityMentionView> =
+        sql.query("SELECT m.entity_id, e.real_name, e.type, m.utterance_id, u.verbatim_text, u.audio_path, " +
+            "m.scene_id, m.mentioned_year, m.mentioned_age FROM entity_mentions m " +
+            "JOIN entities e ON e.id = m.entity_id JOIN utterances u ON u.id = m.utterance_id " +
+            "ORDER BY e.real_name COLLATE NOCASE, e.id, m.mentioned_year, m.mentioned_age, m.id").map {
+            EntityMentionView(it.long("entity_id"), it.text("real_name"), EntityType.valueOf(it.text("type")),
+                it.long("utterance_id"), it.text("verbatim_text"), it.values["audio_path"] as? String,
+                it.optionalLong("scene_id"), it.optionalInt("mentioned_year"), it.optionalInt("mentioned_age"))
         }
 
     @Synchronized
@@ -279,7 +314,8 @@ class MemoirDatabase(
     fun deleteOpenLoop(id: Long) = sql.execute("DELETE FROM open_loops WHERE id = ?", listOf(id))
 
     @Synchronized
-    fun snapshot(): VaultSnapshot = VaultSnapshot(sessions(), utterances(), chapters(), scenes(), entities(), openLoops())
+    fun snapshot(): VaultSnapshot = VaultSnapshot(sessions(), utterances(), chapters(), scenes(), entities(), openLoops(),
+        mentionViews())
 
     @Synchronized
     override fun close() = sql.close()

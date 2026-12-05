@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.sovereign.memoirforge.MemoirApplication
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.core.StudioState
+import com.sovereign.memoirforge.data.MemoirExportRequest
 import com.sovereign.memoirforge.voice.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -91,6 +92,17 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun importModel(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver
         run { importModel { resolver.openInputStream(uri) } }
+    }
+    fun export(request: MemoirExportRequest, uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        run {
+            writeExport(request) { markdown ->
+                resolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(markdown.toByteArray(Charsets.UTF_8))
+                    stream.flush()
+                } ?: error("Cannot open the selected export file")
+            }
+        }
     }
     fun cancelInference() { studio?.cancelInference() }
     fun onForeground() { foreground = true; controller?.onForeground() }
