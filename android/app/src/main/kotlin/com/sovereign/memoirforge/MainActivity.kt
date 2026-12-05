@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
                     if (it) model.startVoice(requestedHandsFree)
                     else model.run { reportError("Microphone permission denied. Text input remains available.") }
                 }
+                val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) model.importModel(uri)
+                    else model.run { reportError("No GGUF file was selected.") }
+                }
                 fun startVoice(handsFree: Boolean = false) {
                     if (state.loading) return
                     requestedHandsFree = handsFree
@@ -119,7 +123,8 @@ class MainActivity : ComponentActivity() {
                             else -> PersonaSettingsScreen(state,
                                 onEdit = { kind, text -> model.run { editPersona(kind, text) } },
                                 onApply = { model.run { applyPersona() } },
-                                onDiscard = { model.run { discardPersona() } })
+                                onDiscard = { model.run { discardPersona() } },
+                                onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
                         }
                     }
                 }

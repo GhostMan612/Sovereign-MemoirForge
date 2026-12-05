@@ -3,12 +3,16 @@
 
 package com.sovereign.memoirforge.core
 
+import com.sovereign.memoirforge.ai.EngineKind
+import com.sovereign.memoirforge.ai.EngineStatus
 import com.sovereign.memoirforge.ai.InterviewTurnContext
 import com.sovereign.memoirforge.ai.MemoirLlmEngine
+import com.sovereign.memoirforge.ai.ModelStorageManager
 import com.sovereign.memoirforge.data.*
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.persona.PersonaStore
 import com.sovereign.memoirforge.voice.*
+import java.io.InputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +34,7 @@ data class StudioState(
     val crutches: List<CrutchWord> = emptyList(),
     val sensoryVerbs: List<Lexeme> = emptyList(),
     val prompt: String = "",
+    val engine: EngineStatus = EngineStatus(),
     val error: String? = null
 )
 
@@ -37,7 +42,11 @@ class MemoirStudio(
     private val memoir: MemoirDatabase,
     private val lexical: LexicalRefDatabase,
     private val persona: PersonaStore,
-    private val engine: MemoirLlmEngine
+    private val engine: MemoirLlmEngine,
+    private val models: ModelStorageManager? = null,
+    private val conditions: DeviceConditions = DeviceConditions {
+        DeviceCapabilities(4_000_000_000L, Long.MAX_VALUE, 0)
+    }
 ) {
     private val mutex = Mutex()
     private val machine = OrbStateMachine()
@@ -45,13 +54,32 @@ class MemoirStudio(
     val state = _state.asStateFlow()
 
     suspend fun initialize() = operation {
-        engine.loadModel("", 2048, 2).getOrThrow()
+        val tier = HardwareGate.resolveTier(conditions.capabilities())
+        val installed = models?.installed()
+        engine.loadModel(installed?.file?.absolutePath.orEmpty(),
+            minOf(tier.contextTokens, 2048), minOf(tier.cpuThreads, 2)).getOrThrow()
         engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
         val active = memoir.sessions().firstOrNull { it.status == SessionStatus.RECORDING }
         _state.value = _state.value.copy(loading = false, activeSessionId = active?.id,
             preset = active?.preset ?: GrillingPreset.SENSORY,
             sensoryVerbs = lexical.sensoryVerbs(), prompt = lexical.proustPrompts().firstOrNull()?.promptText.orEmpty())
     }
+
+    suspend fun importModel(open: () -> InputStream?) = operation(refreshVault = false) {
+        check(machine.state.value == OrbState.IDLE) { "Finish the current turn before importing a model" }
+        val manager = models ?: error("Private model storage is unavailable")
+        val installed = (open() ?: error("Cannot open the selected GGUF file")).use { manager.import(it) }
+        val tier = HardwareGate.resolveTier(conditions.capabilities())
+        engine.loadModel(installed.file.absolutePath, minOf(tier.contextTokens, 2048),
+            minOf(tier.cpuThreads, 2)).getOrThrow()
+        val status = engine.status.value
+        check(status.modelLoaded) { status.fallbackReason ?: "The imported model could not be loaded" }
+        engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
+        _state.value = _state.value.copy(reply = "Imported ${installed.spec.displayName}. " +
+            "The model is verified in private storage and the persona prefix was re-encoded without app restart.")
+    }
+
+    fun cancelInference() { engine.cancelInference() }
 
     suspend fun choosePreset(preset: GrillingPreset) = operation {
         check(_state.value.activeSessionId == null) { "End the active session before changing its preset" }
@@ -98,10 +126,13 @@ class MemoirStudio(
             startMs = clip?.startMs ?: 0, endMs = clip?.endMs ?: 0,
             confidence = if (clip == null) Confidence.VERIFIED else Confidence.FUZZY)
         val conflicts = memoir.recordKnownMentions(utteranceId, text)
-        val recall = memoir.searchUtterances(text, utteranceId).map { it.verbatimText }
+        val retrieved = memoir.searchUtterances(text, utteranceId)
+        val recall = retrieved.map { it.verbatimText }
+        val recallOldestFirst = retrieved.sortedWith(compareBy<Utterance> { it.createdAt }.thenBy { it.id })
+            .map { it.verbatimText }
         val crutches = lexical.scanCrutches(text)
         val action = engine.evaluateTurn(InterviewTurnContext(
-            sessionId, text, recall, crutches.filter { it.category == "VAGUE_ANCHOR" }.map { it.phrase },
+            sessionId, text, recallOldestFirst, crutches.filter { it.category == "VAGUE_ANCHOR" }.map { it.phrase },
             emptyList(), conflicts, utteranceId, _state.value.preset
         )).getOrThrow()
         val reply = action.spokenTextOrNull()
@@ -112,6 +143,21 @@ class MemoirStudio(
         if (action is InterviewerAction.Probe || action is InterviewerAction.FlagContradiction) {
             if (memoir.openLoops().none { it.question == reply })
                 memoir.createOpenLoop(reply!!, if (action is InterviewerAction.FlagContradiction) "timeline" else "recall")
+        }
+        if (action is InterviewerAction.LogMetadata) {
+            action.entities.filter { text.contains(it.realName, ignoreCase = true) }.forEach { extracted ->
+                val type = when (extracted.type) {
+                    "PERSON" -> EntityType.PERSON
+                    "PLACE" -> EntityType.PLACE
+                    else -> EntityType.EVENT
+                }
+                val existing = memoir.entities().firstOrNull { it.type == type && it.realName == extracted.realName }
+                memoir.upsertEntity(type, extracted.realName, existing?.pseudonym ?: extracted.realName,
+                    existing?.relationship.orEmpty(), existing?.notesMd.orEmpty())
+            }
+            action.newOpenLoop?.takeIf { it.isNotBlank() }?.let { loop ->
+                if (memoir.openLoops().none { it.question == loop }) memoir.createOpenLoop(loop, "metadata")
+            }
         }
         _state.value = _state.value.copy(reply = reply ?: "Keep going. Your words are saved.",
             actionJson = action.toJson().toString(), recall = recall, crutches = crutches)
@@ -154,8 +200,10 @@ class MemoirStudio(
         transition(OrbState.DISTILL)
         val draft = engine.distillScene(sources.map { it.verbatimText }).getOrThrow()
         memoir.saveDistillation(sessionId, draft.suggestedTitle, draft.polishedMarkdown)
+        val route = if (engine.status.value.lastTurnEngine == EngineKind.LLAMA_CPP)
+            "Native GGUF distillation" else "Deterministic fallback distillation"
         _state.value = _state.value.copy(activeSessionId = null,
-            reply = "Saved a source-linked scene. Phase 1 keeps your wording unchanged; edit the scene in Vault.")
+            reply = "Saved a source-linked scene with $route. Your original wording is unchanged; edit the scene in Vault.")
         transition(OrbState.IDLE)
     }
 
@@ -196,7 +244,7 @@ class MemoirStudio(
                     vault = refreshed.getOrDefault(_state.value.vault),
                     error = _state.value.error ?: refreshed.exceptionOrNull()?.let { "Cannot refresh the private vault: ${it.message}" },
                     personaDrafts = persona.drafts.value, personaDirty = persona.hasPendingChanges,
-                    prefixHash = persona.prefix().sha256Hash)
+                    prefixHash = persona.prefix().sha256Hash, engine = engine.status.value)
             }
         }
     }

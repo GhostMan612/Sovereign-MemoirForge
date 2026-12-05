@@ -5,6 +5,10 @@ package com.sovereign.memoirforge
 
 import android.app.Application
 import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
+import com.sovereign.memoirforge.ai.JniMemoirBridge
+import com.sovereign.memoirforge.ai.LlamaCppMemoirEngine
+import com.sovereign.memoirforge.ai.ModelStorageManager
+import com.sovereign.memoirforge.core.AndroidDeviceConditions
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.data.BundledSqlConnection
 import com.sovereign.memoirforge.data.LexicalRefDatabase
@@ -40,7 +44,12 @@ class MemoirApplication : Application() {
                 val persona = PersonaStore(File(filesDir, "persona")) {
                     assets.open("persona_templates/${it.fileName}").bufferedReader().use { reader -> reader.readText() }
                 }
-                return MemoirStudio(memoir, lexical, persona, DeterministicInterviewerEngine(memoir, lexical))
+                val models = ModelStorageManager(File(filesDir, "models"))
+                val deterministic = DeterministicInterviewerEngine(memoir, lexical)
+                val schema = assets.open("interviewer_actions_schema.json").bufferedReader().use { it.readText() }
+                val engine = LlamaCppMemoirEngine(JniMemoirBridge(), deterministic,
+                    AndroidDeviceConditions(this), models, schema)
+                return MemoirStudio(memoir, lexical, persona, engine, models, AndroidDeviceConditions(this))
                     .also { studio = it }
             } catch (failure: Exception) {
                 memoir.close()

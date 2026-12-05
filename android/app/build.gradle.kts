@@ -14,6 +14,7 @@ val referenceAssets = tasks.register<Sync>("syncReferenceAssets") {
 android {
     namespace = "com.sovereign.memoirforge"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
     buildToolsVersion = "34.0.0"
 
     defaultConfig {
@@ -22,6 +23,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-alpha"
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
+            }
+        }
     }
 
     compileOptions {
@@ -29,7 +37,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+            buildStagingDirectory = layout.buildDirectory.dir("cxx").get().asFile
+        }
+    }
+    packaging.jniLibs.useLegacyPackaging = false
     sourceSets["main"].assets.srcDir(referenceAssets.map { it.destinationDir })
     testOptions.unitTests.all {
         it.systemProperty("memoir.repo", rootProject.projectDir.parentFile.absolutePath)
@@ -52,6 +68,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.sqlite:sqlite-bundled:2.5.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

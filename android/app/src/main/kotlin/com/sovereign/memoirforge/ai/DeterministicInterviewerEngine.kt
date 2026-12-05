@@ -8,6 +8,8 @@ import com.sovereign.memoirforge.data.LexicalRefDatabase
 import com.sovereign.memoirforge.data.MemoirDatabase
 import com.sovereign.memoirforge.voice.EchoMode
 import com.sovereign.memoirforge.voice.InterviewerAction
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class DeterministicInterviewerEngine(
     private val memoir: MemoirDatabase,
@@ -17,10 +19,14 @@ class DeterministicInterviewerEngine(
         private set
     var prefixGeneration: Long = 0
         private set
+    private val _status = MutableStateFlow(EngineStatus())
+    override val status = _status.asStateFlow()
 
     override suspend fun loadModel(modelPath: String, contextTokens: Int, cpuThreads: Int): Result<Unit> = runCatching {
-        require(modelPath.isBlank()) { "Phase 1 is deterministic; GGUF loading belongs to WO-003" }
+        require(modelPath.isBlank()) { "The deterministic engine does not load model weights" }
         require(contextTokens in 1..2048 && cpuThreads in 1..2) { "Compact hardware guardrail exceeded" }
+        _status.value = _status.value.copy(modelLoaded = false, active = EngineKind.DETERMINISTIC,
+            contextTokens = contextTokens, cpuThreads = cpuThreads, fallbackReason = null)
     }
 
     override suspend fun updatePersonaPrefix(prefix: PersonaPrefix): Result<Long> = runCatching {
@@ -28,6 +34,8 @@ class DeterministicInterviewerEngine(
             prefixHash = prefix.sha256Hash
             prefixGeneration++
         }
+        _status.value = _status.value.copy(prefixHash = prefix.sha256Hash,
+            active = EngineKind.DETERMINISTIC, fallbackReason = null)
         prefixGeneration
     }
 

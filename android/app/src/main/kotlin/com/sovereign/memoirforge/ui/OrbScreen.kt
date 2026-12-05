@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.sovereign.memoirforge.ai.EngineKind
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.GrillingPreset
 import com.sovereign.memoirforge.data.SessionStatus
@@ -49,6 +50,15 @@ fun OrbScreen(
                 color = MaterialTheme.colorScheme.primary)
             Text("Your life. In your words.", style = MaterialTheme.typography.headlineMedium)
             Text("Private, offline, and rooted in the original.", style = MaterialTheme.typography.bodyMedium)
+            Text(state.engine.badge, color = if (state.engine.ready)
+                MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge)
+            if (state.engine.lastTurnEngine != null) Text(
+                if (state.engine.lastTurnEngine == EngineKind.LLAMA_CPP)
+                    "Last route · native GGUF constrained sampling"
+                else "Last route · deterministic fallback" +
+                    (state.engine.fallbackReason?.let { " · $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall)
         }
         item {
             Box(Modifier.fillMaxWidth().height(142.dp), contentAlignment = Alignment.Center) {

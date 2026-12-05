@@ -6,6 +6,7 @@ package com.sovereign.memoirforge.ui
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     private data class Command(val action: suspend MemoirStudio.() -> Unit)
     private val commands = Channel<Command>(Channel.UNLIMITED)
     private var foreground = false
+    private var studio: MemoirStudio? = null
     private var controller: VoiceOrbController? = null
     private var player: AudioVaultPlayer? = null
     private var tts: AndroidVoiceTtsEngine? = null
@@ -37,9 +39,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             try {
-                val studio = withContext(Dispatchers.IO) {
+                val opened = withContext(Dispatchers.IO) {
                     (application as MemoirApplication).openStudio().also { it.initialize() }
                 }
+                studio = opened
                 val playback = AudioVaultPlayer(application)
                 player = playback
                 val input = AndroidVoiceSttEngine(application, viewModelScope)
@@ -48,7 +51,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 val output = AndroidVoiceTtsEngine(application)
                 tts = output
                 val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
-                    output, StudioVoiceTurnStore(studio),
+                    output, StudioVoiceTurnStore(opened),
                     permissionGranted = {
                         ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) ==
                             PackageManager.PERMISSION_GRANTED
@@ -57,10 +60,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                     onset = AndroidVoiceOnsetMonitor(application, viewModelScope))
                 controller = voiceController
                 output.onError = voiceController::fail
-                studio.state.value.activeSessionId?.let { session ->
+                opened.state.value.activeSessionId?.let { session ->
                     val recovered = withContext(Dispatchers.IO) {
                         AudioVaultRecovery.findPending(application.filesDir, session,
-                            studio.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
+                            opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
                     }
                     recovered?.let(voiceController::restorePendingClip)
                 }
@@ -68,12 +71,12 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 launch { voiceController.state.collect { _voice.value = it } }
                 launch { playback.playingPath.collect { _playingPath.value = it } }
                 launch {
-                    combine(studio.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
+                    combine(opened.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
                         .collect { _state.value = it }
                 }
                 for (command in commands) {
                     if (voiceController.state.value.orb == OrbState.IDLE) {
-                        withContext(Dispatchers.IO) { command.action.invoke(studio) }
+                        withContext(Dispatchers.IO) { command.action.invoke(opened) }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -85,12 +88,22 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun run(action: suspend MemoirStudio.() -> Unit) { commands.trySend(Command(action)) }
+    fun importModel(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        run { importModel { resolver.openInputStream(uri) } }
+    }
+    fun cancelInference() { studio?.cancelInference() }
     fun onForeground() { foreground = true; controller?.onForeground() }
-    fun onStop() { foreground = false; controller?.onStop(); player?.stop() }
+    fun onStop() {
+        foreground = false
+        studio?.cancelInference()
+        controller?.onStop()
+        player?.stop()
+    }
     fun startVoice(handsFree: Boolean = false) { controller?.start(handsFree) }
     fun finishTurn() { controller?.finishTurn() }
     fun bargeIn() { controller?.bargeIn() }
-    fun stopAudio() { controller?.stopNow(); player?.stop() }
+    fun stopAudio() { studio?.cancelInference(); controller?.stopNow(); player?.stop() }
     fun handsFree(enabled: Boolean) { controller?.setHandsFree(enabled) }
     fun submit(text: String, onSaved: () -> Unit) { controller?.submitText(text, onSaved) }
     fun readback(mode: EchoMode) { controller?.readback(mode) }

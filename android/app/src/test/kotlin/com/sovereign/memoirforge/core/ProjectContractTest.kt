@@ -56,10 +56,10 @@ class ProjectContractTest {
         }
     }
 
-    @Test fun allKotlinAndPythonSourcesCarrySovereignDnaAndNoNativeModelIsBundled() {
+    @Test fun allKotlinPythonCppAndHeaderSourcesCarrySovereignDnaAndNoNativeModelIsBundled() {
         val sources = repositoryRoot.walkTopDown().onEnter {
             it.name !in setOf(".git", ".gradle", "build", "out", "__pycache__")
-        }.filter { it.isFile && it.extension in setOf("kt", "py") }.toList()
+        }.filter { it.isFile && it.extension in setOf("kt", "py", "cpp", "h") }.toList()
         assertTrue(sources.isNotEmpty())
         sources.forEach {
             val prefix = if (it.extension == "py") "#" else "//"
@@ -70,6 +70,20 @@ class ProjectContractTest {
         val assets = File(repositoryRoot, "android/app/src/main/assets").walkTopDown().filter { it.isFile }.toList()
         assertTrue(assets.any { it.name == "lexical_seed.db" })
         assertFalse(assets.any { it.extension == "gguf" })
-        assertFalse(File(repositoryRoot, "android/app/src/main/cpp").exists())
+        assertFalse(repositoryRoot.walkTopDown().onEnter {
+            it.name !in setOf(".git", ".gradle", "build", "out", "__pycache__")
+        }.any { it.isFile && it.extension == "gguf" })
+        assertTrue(File(repositoryRoot, "android/app/src/main/cpp/jni.cpp").isFile)
+    }
+
+    @Test fun nativeBuildPinsLlamaCppAndDeclares16KbElfPages() {
+        val cmake = File(repositoryRoot, "android/app/src/main/cpp/CMakeLists.txt").readText()
+        assertTrue(cmake.contains("-Wl,-z,max-page-size=16384"))
+        assertTrue(cmake.contains("-Wl,-z,common-page-size=16384"))
+        assertTrue(cmake.contains("v1.0.0-b12359-b1b770d"))
+        assertTrue(cmake.contains("LLAMA_LOAD_MODE") || cmake.contains("LLAMA_BUILD_TESTS"))
+        val gradle = File(repositoryRoot, "android/app/build.gradle.kts").readText()
+        assertTrue(gradle.contains("ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"))
+        assertTrue(gradle.contains("abiFilters += \"arm64-v8a\""))
     }
 }

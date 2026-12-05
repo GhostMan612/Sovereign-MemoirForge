@@ -3,9 +3,12 @@
 
 package com.sovereign.memoirforge.ai
 
-import com.sovereign.memoirforge.voice.InterviewerAction
 import com.sovereign.memoirforge.data.GrillingPreset
 import com.sovereign.memoirforge.data.YearConflict
+import com.sovereign.memoirforge.voice.InterviewerAction
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class PersonaPrefix(
     val soulMarkdown: String,
@@ -33,9 +36,25 @@ data class DistilledSceneDraft(
 )
 
 interface MemoirLlmEngine {
+    val status: StateFlow<EngineStatus>
     suspend fun loadModel(modelPath: String, contextTokens: Int, cpuThreads: Int): Result<Unit>
     suspend fun updatePersonaPrefix(prefix: PersonaPrefix): Result<Long>
     suspend fun evaluateTurn(context: InterviewTurnContext): Result<InterviewerAction>
     suspend fun distillScene(rawUtterances: List<String>, voicePreservationBias: Float = 0.85f): Result<DistilledSceneDraft>
     suspend fun unload()
+    fun cancelInference() = Unit
+
+    companion object {
+        internal fun turnRequest(context: InterviewTurnContext): String = JSONObject()
+            .put("recent_transcript", context.recentTranscript)
+            .put("preset", context.preset.name)
+            .put("vague_anchors", JSONArray(context.detectedVagueAnchors))
+            .put("year_conflict_notes", JSONArray(context.detectedYearConflicts))
+            .put("year_conflicts", JSONArray(context.yearConflicts.map {
+                JSONObject().put("entity", it.entityName).put("prior_year", it.priorYear)
+                    .put("new_year", it.newYear)
+            }))
+            .put("utterance_id", context.utteranceId)
+            .toString()
+    }
 }
