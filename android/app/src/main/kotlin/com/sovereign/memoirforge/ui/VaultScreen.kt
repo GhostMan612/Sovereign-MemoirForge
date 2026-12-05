@@ -3,6 +3,7 @@
 
 package com.sovereign.memoirforge.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +11,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.EntityType
@@ -29,7 +33,8 @@ fun VaultScreen(
     var pseudonym by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf(EntityType.PERSON) }
     var editing by remember { mutableStateOf<Scene?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
+    LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_vault), contentScale = ContentScale.Crop),
+        contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("The private vault", style = MaterialTheme.typography.headlineMedium)

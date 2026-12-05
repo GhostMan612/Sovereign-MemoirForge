@@ -17,6 +17,7 @@ local.properties
 *.onnx
 *.m4a
 *.ogg
+!android/app/src/main/res/raw/*.ogg
 *.wav
 /memoir_vault/
 /persona/

@@ -1,23 +1,40 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "app_id": "com.sovereign.memoirforge",
-  "launcher_icon": "drawable/ic_orb.xml",
-  "orb_states": {
-    "IDLE": {
-      "procedural_fallback": "breathing_amber_ring"
-    },
-    "LISTENING": {
-      "procedural_fallback": "reactive_waveform_cyan"
-    },
-    "EVALUATING": {
-      "procedural_fallback": "rotating_constellation_gold"
-    },
-    "SPEAKING": {
-      "procedural_fallback": "pulsing_ember_core"
-    },
-    "DISTILL": {
-      "procedural_fallback": "converging_ink_rings"
-    }
+  "palette": {
+    "obsidian_bg": "#121318",
+    "espresso_surface": "#1B1917",
+    "burnished_gold": "#E2B466",
+    "warm_amber": "#F29E38",
+    "parchment_ink": "#F4EDE1",
+    "muted_ash": "#A89F91"
   },
-  "persona_icons": {}
+  "screens": {
+    "splash_title": "android/app/src/main/res/drawable-nodpi/bg_splash_title.webp",
+    "splash_emblem": "android/app/src/main/res/drawable-nodpi/ic_splash_emblem.webp",
+    "loading_transition": "android/app/src/main/res/drawable-nodpi/bg_loading_transition.webp",
+    "tab_orb": "android/app/src/main/res/drawable-nodpi/bg_tab_orb.webp",
+    "tab_vault": "android/app/src/main/res/drawable-nodpi/bg_tab_vault.webp",
+    "tab_manuscript": "android/app/src/main/res/drawable-nodpi/bg_tab_manuscript.webp",
+    "tab_settings": "android/app/src/main/res/drawable-nodpi/bg_tab_settings.webp"
+  },
+  "launcher": {
+    "adaptive_icon": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+    "adaptive_round": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+    "foreground": "android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.webp",
+    "background_color": "android/app/src/main/res/values/ic_launcher_background.xml",
+    "play_store_512": "store/play_store_icon_512.png",
+    "feature_graphic": "store/feature_graphic_1024x500.png"
+  },
+  "preset_icons": {
+    "PORCH": "android/app/src/main/res/drawable/ic_preset_porch.xml",
+    "INVESTIGATIVE": "android/app/src/main/res/drawable/ic_preset_investigative.xml",
+    "SENSORY": "android/app/src/main/res/drawable/ic_preset_sensory.xml",
+    "CHRONOLOGICAL": "android/app/src/main/res/drawable/ic_preset_chronological.xml"
+  },
+  "micro_sfx": {
+    "LISTENING": "android/app/src/main/res/raw/sfx_orb_listen_start.ogg",
+    "SPEAKING": "android/app/src/main/res/raw/sfx_orb_probe_chime.ogg",
+    "DISTILL": "android/app/src/main/res/raw/sfx_scene_saved.ogg"
+  }
 }

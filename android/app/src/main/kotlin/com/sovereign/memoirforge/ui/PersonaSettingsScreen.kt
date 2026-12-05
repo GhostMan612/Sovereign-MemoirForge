@@ -3,12 +3,16 @@
 
 package com.sovereign.memoirforge.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.ai.ModelCatalog
 import com.sovereign.memoirforge.core.StudioState
@@ -24,7 +28,8 @@ fun PersonaSettingsScreen(
     onEdit: (PersonaFile, String) -> Unit,
     onApply: () -> Unit, onDiscard: () -> Unit, onImportModel: () -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
+    LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_settings), contentScale = ContentScale.Crop),
+        contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Text("Mind · Body · Soul", style = MaterialTheme.typography.headlineMedium)

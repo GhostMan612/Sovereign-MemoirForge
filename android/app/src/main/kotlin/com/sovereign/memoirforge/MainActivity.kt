@@ -11,12 +11,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -37,8 +41,8 @@ class MainActivity : ComponentActivity() {
         destination.value = DeepLinkDestination.fromUri(intent.dataString) ?: savedPage ?: "Orb"
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFE5B985), secondary = Color(0xFF94C9C3),
-                background = Color(0xFF12151C), surface = Color(0xFF1C202A)
+                primary = Color(0xFFE2B466), secondary = Color(0xFFF29E38),
+                background = Color(0xFF121318), surface = Color(0xFF1B1917)
             )) {
                 val state by model.state.collectAsStateWithLifecycle()
                 val voice by model.voice.collectAsStateWithLifecycle()
@@ -101,7 +105,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-                        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (state.loading) {
+                            SplashLoading(Modifier.fillMaxSize())
+                        } else {
                         (voice.error ?: state.error)?.let { error ->
                             Surface(color = MaterialTheme.colorScheme.errorContainer) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -176,6 +182,7 @@ class MainActivity : ComponentActivity() {
                                 onDiscard = { model.run { discardPersona() } },
                                 onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
                         }
+                        }
                     }
                 }
             }
@@ -196,5 +203,28 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("page", destination.value)
         super.onSaveInstanceState(outState)
+    }
+}
+
+@Composable
+private fun SplashLoading(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(R.drawable.bg_loading_transition),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painterResource(R.drawable.ic_splash_emblem),
+                contentDescription = null,
+                modifier = Modifier.size(132.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+            CircularProgressIndicator(color = Color(0xFFE2B466))
+            Spacer(Modifier.height(12.dp))
+            Text("Preparing your vault", color = Color(0xFFF4EDE1), style = MaterialTheme.typography.titleMedium)
+        }
     }
 }

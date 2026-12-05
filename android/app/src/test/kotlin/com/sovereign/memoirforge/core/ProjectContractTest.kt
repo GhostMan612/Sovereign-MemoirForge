@@ -102,11 +102,21 @@ class ProjectContractTest {
     }
 
     @Test fun assetManifestReferencesOnlyShippedAssets() {
-        val manifest = File(repositoryRoot, "manifests/assets_manifest.json").readText()
-        assertFalse(manifest.contains(".webp"))
-        assertFalse(manifest.contains(".ogg"))
-        assertTrue(manifest.contains("drawable/ic_orb.xml"))
-        assertTrue(File(repositoryRoot, "android/app/src/main/res/drawable/ic_orb.xml").isFile)
+        val manifest = org.json.JSONObject(
+            File(repositoryRoot, "manifests/assets_manifest.json").readText()
+        )
+        val paths = mutableListOf<String>()
+        fun collect(value: Any?) {
+            when (value) {
+                is org.json.JSONObject -> value.keys().forEach { collect(value.get(it)) }
+                is org.json.JSONArray -> (0 until value.length()).forEach { collect(value.get(it)) }
+                is String -> if (value.startsWith("android/") || value.startsWith("store/")) paths += value
+                else -> Unit
+            }
+        }
+        collect(manifest)
+        assertTrue(paths.isNotEmpty())
+        paths.forEach { path -> assertTrue(path, File(repositoryRoot, path).isFile) }
     }
 
     @Test fun deepLinkValidationPrecedesAudioStopAndTrimMemoryUnloads() {
