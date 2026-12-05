@@ -47,15 +47,18 @@ class ProseCoachAnalyzer(private val lexicon: ProseLexicon) {
 
     private fun suggestionsFor(crutch: CrutchWord): List<ProseSuggestion> {
         if (crutch.category == "HEDGE") return listOf(ProseSuggestion("Cut hedge", ""))
+        if (crutch.category == "ABSTRACT_SUMMARY" || crutch.category == "VAGUE_ANCHOR") return emptyList()
         val phrase = crutch.phrase.lowercase(Locale.ROOT)
         val words = Regex("[\\p{L}]+").findAll(phrase).map { it.value }.toList()
         val suggestions = buildList {
             words.forEach { word ->
                 lexicon.synonyms[word].orEmpty().forEach { add(ProseSuggestion(it, it)) }
             }
-            lexicon.sensoryVerbs
-                .sortedWith(compareBy<Lexeme> { domainOrder(it.sensoryDomain) }.thenBy { it.word })
-                .forEach { add(ProseSuggestion(it.word, it.word)) }
+            if (crutch.category == "WEAK_VERB") {
+                lexicon.sensoryVerbs
+                    .sortedWith(compareBy<Lexeme> { domainOrder(it.sensoryDomain) }.thenBy { it.word })
+                    .forEach { add(ProseSuggestion(it.word, it.word)) }
+            }
         }
         return suggestions
             .filterNot { it.replacement.equals(crutch.phrase, ignoreCase = true) }

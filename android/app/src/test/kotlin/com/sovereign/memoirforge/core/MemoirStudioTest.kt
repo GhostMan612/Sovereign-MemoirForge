@@ -6,6 +6,7 @@ package com.sovereign.memoirforge.core
 import com.sovereign.memoirforge.TestVault
 import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
 import com.sovereign.memoirforge.data.*
+import com.sovereign.memoirforge.ui.CommandGate
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.voice.*
 import kotlinx.coroutines.test.runTest
@@ -27,6 +28,41 @@ class MemoirStudioTest {
         studio = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine)
     }
     @After fun tearDown() { vault.close() }
+
+    @Test fun busyCommandGateExplainsInsteadOfDroppingSilently() {
+        assertNull(CommandGate.busyHint(OrbState.IDLE))
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(OrbState.SPEAKING))
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(OrbState.LISTENING))
+    }
+
+    @Test fun deleteRenameAndSearchOperationsReachTheVault() = runTest {
+        studio.initialize()
+        studio.newSession("Old name")
+        studio.submit("The garage smelled of acrid oil.")
+        val sourceId = vault.memoir.utterances().first { it.speaker == Speaker.USER }.id
+        val chapterId = vault.memoir.createChapter("Garage chapter")
+        val sceneId = vault.memoir.createScene("Garage scene", "Acrid oil prose.", listOf(sourceId), chapterId)
+        val entityId = vault.memoir.upsertEntity(EntityType.PERSON, "Joe", "J")
+        val loopId = vault.memoir.createOpenLoop("Which winter?")
+        val sessionId = studio.state.value.activeSessionId!!
+
+        studio.renameSession(sessionId, "New name")
+        assertEquals("New name", vault.memoir.sessions().single { it.id == sessionId }.title)
+
+        studio.searchScenes("acrid")
+        assertEquals(listOf(sceneId), studio.state.value.sceneSearchResults.map { it.id })
+        studio.searchLexemes("sharp")
+        assertTrue(studio.state.value.lexemeSearchResults.any { it.word == "acrid" })
+
+        studio.deleteScene(sceneId)
+        assertTrue(vault.memoir.scenes().isEmpty())
+        studio.deleteChapter(chapterId)
+        assertTrue(vault.memoir.chapters().isEmpty())
+        studio.deleteEntity(entityId)
+        assertTrue(vault.memoir.entities().isEmpty())
+        studio.deleteOpenLoop(loopId)
+        assertTrue(vault.memoir.openLoops(unresolvedOnly = false).isEmpty())
+    }
 
     @Test fun unloadEngineReleasesTheResidentEngineForMemoryPressure() = runTest {
         studio.initialize()

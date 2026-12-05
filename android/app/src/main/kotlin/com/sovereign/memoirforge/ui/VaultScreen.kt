@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.layout.ContentScale
@@ -17,6 +18,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.EntityType
+import com.sovereign.memoirforge.data.OpenLoop
+import com.sovereign.memoirforge.data.Session
 import com.sovereign.memoirforge.data.Scene
 import com.sovereign.memoirforge.data.Speaker
 
@@ -27,12 +30,19 @@ fun VaultScreen(
     onScene: (Long, String, String) -> Unit,
     onResolve: (Long, Long) -> Unit,
     playingPath: String? = null,
-    onPlay: (String) -> Unit = {}
+    onPlay: (String) -> Unit = {},
+    onRenameSession: (Long, String) -> Unit,
+    onDeleteOpenLoop: (Long) -> Unit,
+    onSearchScenes: (String) -> Unit,
+    onSearchLexemes: (String) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var pseudonym by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf(EntityType.PERSON) }
     var editing by remember { mutableStateOf<Scene?>(null) }
+    var renamingSession by remember { mutableStateOf<Session?>(null) }
+    var confirmDeleteLoop by remember { mutableStateOf<OpenLoop?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_vault), contentScale = ContentScale.Crop),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -40,11 +50,30 @@ fun VaultScreen(
             Text("The private vault", style = MaterialTheme.typography.headlineMedium)
             Text("Original words stay untouched. Draft scenes are yours to revise.")
         }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(query, {
+                    query = it
+                    onSearchScenes(it)
+                    onSearchLexemes(it)
+                }, label = { Text("Search scenes and lexicon") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                state.sceneSearchResults.forEach { scene ->
+                    TextButton(onClick = { editing = scene }) { Text("Scene: ${scene.title}") }
+                }
+                state.lexemeSearchResults.forEach { lexeme ->
+                    Text("${lexeme.word} (${lexeme.pos}) ? ${lexeme.definition}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item { Text("Sessions & original turns", style = MaterialTheme.typography.titleLarge) }
         if (state.vault.sessions.isEmpty()) item { Text("No sessions yet. Capture your first memory on the Orb tab.") }
         state.vault.sessions.forEach { session ->
             item(key = "session-${session.id}") {
-                Text("${session.title} · ${session.status}", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${session.title} · ${session.status}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { renamingSession = session }) { Text("Rename") }
+                }
             }
             items(state.vault.utterances.filter { it.sessionId == session.id }, key = { "turn-${it.id}" }) { utterance ->
                 Column {
@@ -104,6 +133,9 @@ fun VaultScreen(
                             style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { onResolve(loop.id, latest.id) }) { Text("Resolve with source #${latest.id}") }
                     }
+                    TextButton(onClick = { confirmDeleteLoop = loop }) { Text("Delete loop") }
+                    if (latest == null) {
+                    }
                 }
             }
         }
@@ -111,17 +143,71 @@ fun VaultScreen(
     editing?.let { scene ->
         var title by remember(scene.id) { mutableStateOf(scene.title) }
         var body by remember(scene.id) { mutableStateOf(scene.polishedMd) }
+        var awaitingSave by remember(scene.id) { mutableStateOf(false) }
+        var inlineError by remember(scene.id) { mutableStateOf<String?>(null) }
+        var pendingTitle by remember(scene.id) { mutableStateOf("") }
+        var pendingBody by remember(scene.id) { mutableStateOf("") }
+        LaunchedEffect(state.error) {
+            if (awaitingSave && state.error != null) { inlineError = state.error; awaitingSave = false }
+        }
+        LaunchedEffect(state.vault.scenes) {
+            val saved = state.vault.scenes.firstOrNull { it.id == scene.id }
+            if (awaitingSave && saved != null && saved.title == pendingTitle && saved.polishedMd == pendingBody) {
+                editing = null
+            }
+        }
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit scene") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(title, { title = it }, label = { Text("Title") })
                     OutlinedTextField(body, { body = it }, label = { Text("Scene prose") }, minLines = 4, maxLines = 12)
+                    inlineError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onScene(scene.id, title, body); editing = null },
+                TextButton(onClick = {
+                    pendingTitle = title; pendingBody = body
+                    inlineError = null
+                    awaitingSave = true
+                    onScene(scene.id, title, body)
+                },
                     enabled = title.isNotBlank() && body.isNotBlank()) { Text("Save scene") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
+    renamingSession?.let { session ->
+        var newTitle by remember(session.id) { mutableStateOf(session.title) }
+        var awaitingRename by remember(session.id) { mutableStateOf(false) }
+        var renameError by remember(session.id) { mutableStateOf<String?>(null) }
+        LaunchedEffect(state.error) {
+            if (awaitingRename && state.error != null) { renameError = state.error; awaitingRename = false }
+        }
+        LaunchedEffect(state.vault.sessions) {
+            val saved = state.vault.sessions.firstOrNull { it.id == session.id }
+            if (awaitingRename && saved != null && saved.title == newTitle) renamingSession = null
+        }
+        AlertDialog(onDismissRequest = { renamingSession = null }, title = { Text("Rename session") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Session title") })
+                    renameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameError = null
+                    awaitingRename = true
+                    onRenameSession(session.id, newTitle)
+                }, enabled = newTitle.isNotBlank()) { Text("Save name") }
+            },
+            dismissButton = { TextButton(onClick = { renamingSession = null }) { Text("Cancel") } })
+    }
+    confirmDeleteLoop?.let { loop ->
+        AlertDialog(onDismissRequest = { confirmDeleteLoop = null }, title = { Text("Delete open loop?") },
+            text = { Text(loop.question) },
+            confirmButton = {
+                TextButton(onClick = { onDeleteOpenLoop(loop.id); confirmDeleteLoop = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteLoop = null }) { Text("Cancel") } })
     }
 }

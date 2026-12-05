@@ -19,8 +19,8 @@
     "tab_settings": "android/app/src/main/res/drawable-nodpi/bg_tab_settings.webp"
   },
   "launcher": {
-    "adaptive_icon": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
-    "adaptive_round": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+    "adaptive_icon": "android/app/src/main/res/mipmap-anydpi/ic_launcher.xml",
+    "adaptive_round": "android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml",
     "foreground": "android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.webp",
     "background_color": "android/app/src/main/res/values/ic_launcher_background.xml",
     "play_store_512": "store/play_store_icon_512.png",

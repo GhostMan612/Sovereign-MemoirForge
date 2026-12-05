@@ -250,13 +250,14 @@ class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
         ready?.let { return it }
         val result = CompletableDeferred<Unit>()
         ready = result
-        tts = TextToSpeech(context) { status ->
+        val engine = TextToSpeech(context) { status ->
             main.post {
                 if (status == TextToSpeech.SUCCESS) result.complete(Unit)
                 else result.completeExceptionally(IllegalStateException("Offline text-to-speech could not initialize."))
             }
         }
-        tts!!.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        tts = engine
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
             override fun onDone(utteranceId: String?) {
                 main.post { if (activeId == utteranceId) nextChunk(generation) }
@@ -280,7 +281,8 @@ class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
             return
         }
         activeId = "$token:${System.nanoTime()}"
-        if (tts!!.speak(chunks.removeFirst(), TextToSpeech.QUEUE_FLUSH, null, activeId) == TextToSpeech.ERROR)
+        val engine = tts ?: return
+        if (engine.speak(chunks.removeFirst(), TextToSpeech.QUEUE_FLUSH, null, activeId) == TextToSpeech.ERROR)
             failCurrent("Offline speech playback failed.")
     }
 

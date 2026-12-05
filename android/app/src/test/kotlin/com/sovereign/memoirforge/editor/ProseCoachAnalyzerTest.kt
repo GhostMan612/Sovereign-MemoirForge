@@ -40,6 +40,13 @@ class ProseCoachAnalyzerTest {
         }
     }
 
+    @Test fun abstractAndVagueHitsOfferNoWordReplacementChips() {
+        val hits = analyzer.analyze("Back then it was crazy and i was scared.")
+        assertTrue(hits.isNotEmpty())
+        assertTrue(hits.all { it.suggestions.isEmpty() })
+        assertTrue(hits.all { it.category == "VAGUE_ANCHOR" || it.category == "ABSTRACT_SUMMARY" })
+    }
+
     @Test fun matchingIsCaseInsensitiveButRespectsWordBoundaries() {
         assertEquals(listOf("BACK THEN", "literally"), analyzer.analyze("BACK THEN, literally.").map { it.phrase })
         assertTrue(analyzer.analyze("back thenish and literallyness stayed literal.").isEmpty())

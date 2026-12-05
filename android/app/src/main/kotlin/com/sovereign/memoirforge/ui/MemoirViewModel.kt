@@ -26,6 +26,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     val voice = _voice.asStateFlow()
     private val _playingPath = MutableStateFlow<String?>(null)
     val playingPath = _playingPath.asStateFlow()
+    private val _audioCues = MutableSharedFlow<OrbAudioCue>(extraBufferCapacity = 4)
+    val audioCues = _audioCues.asSharedFlow()
+    private val _busyHints = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val busyHints = _busyHints.asSharedFlow()
     private data class Command(val action: suspend MemoirStudio.() -> Unit)
     private val commands = Channel<Command>(Channel.UNLIMITED)
     private var foreground = false
@@ -70,14 +74,18 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (foreground) voiceController.onForeground()
                 launch { voiceController.state.collect { _voice.value = it } }
+                launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
                 launch { playback.playingPath.collect { _playingPath.value = it } }
                 launch {
                     combine(opened.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
                         .collect { _state.value = it }
                 }
                 for (command in commands) {
-                    if (voiceController.state.value.orb == OrbState.IDLE) {
+                    val orb = voiceController.state.value.orb
+                    if (orb == OrbState.IDLE) {
                         withContext(Dispatchers.IO) { command.action.invoke(opened) }
+                    } else {
+                        CommandGate.busyHint(orb)?.let { _busyHints.tryEmit(it) }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -137,4 +145,9 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         tts?.shutdown()
         commands.close()
     }
+}
+
+internal object CommandGate {
+    fun busyHint(orb: OrbState): String? =
+        if (orb == OrbState.IDLE) null else "Voice Orb is busy — tap Stop to interrupt"
 }

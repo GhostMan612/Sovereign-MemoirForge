@@ -45,6 +45,6 @@ When distilling a session into a `scenes` draft (or editing manually):
 - **Phase 0 (Complete):** Blueprint, schemas, JSON manifests, persona templates, seed ETL, and Kotlin contracts.
 - **Phase 1 (`WO-001`):** Seed-first `lexical_seed.db` + `memoir.db` repositories, persona prefix manager, and push-to-talk/text vertical slice with automated JVM tests.
 - **Phase 2 (`WO-002`):** Early physical compile & smoke gate on Moto G (2025) + Voice Orb VAD/STT/TTS barge-in loop and `.m4a` audio vault capture.
-- **Phase 3 (`WO-003`, Complete):** Native GGUF `llama.cpp` JNI integration, static KV-prefix benchmarks on Moto G (2025), and full lexical pack import.
+- **Phase 3 (`WO-003`, Complete):** Native GGUF `llama.cpp` JNI integration, static KV-prefix benchmarks on Moto G (2025), and full lexical pack import. Native distillation extracts title/open loops only; scene prose remains deterministic and voice-preserving.
 - **Phase 4 (`WO-004`, Complete):** Entity/timeline graph UI, contradiction & `open_loops` radar, Pseudonym Vault Markdown export, and UX restraint pass.
 - **Phase 5 (`WO-005`, Complete):** Hostile read-only audit (WO-005A), CI gate, and green-light remediation (WO-005B).

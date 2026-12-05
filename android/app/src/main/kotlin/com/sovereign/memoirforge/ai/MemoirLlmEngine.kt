@@ -32,7 +32,8 @@ data class DistilledSceneDraft(
     val suggestedTitle: String,
     val polishedMarkdown: String,
     val flaggedCrutchWords: List<String>,
-    val extractedOpenLoops: List<String>
+    val extractedOpenLoops: List<String>,
+    val proseOrigin: String = "Deterministic voice-preserving prose"
 )
 
 interface MemoirLlmEngine {

@@ -4,7 +4,9 @@
 package com.sovereign.memoirforge.voice
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 interface VoiceTurnStore {
@@ -48,6 +50,8 @@ class VoiceOrbController(
     private val machine = OrbStateMachine()
     private val _state = MutableStateFlow(VoiceOrbState())
     val state = _state.asStateFlow()
+    private val _audioCues = MutableSharedFlow<OrbAudioCue>(extraBufferCapacity = 4)
+    val audioCues = _audioCues.asSharedFlow()
     private var foreground = false
     private var generation = 0L
     private var task: Job? = null
@@ -115,7 +119,7 @@ class VoiceOrbController(
             checkCurrent(token)
             _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
             onSaved()
-            respond(reply, token)
+            respond(reply, token, spokenCue = false)
         }
     }
 
@@ -125,7 +129,7 @@ class VoiceOrbController(
         launchOperation { token ->
             check(permissionGranted()) { "Microphone permission is unavailable. Text input remains available." }
             transition(OrbState.LISTENING)
-            transcribeAndRespond(clip, token)
+            transcribeAndRespond(clip, token, spokenCue = false)
         }
     }
 
@@ -136,7 +140,7 @@ class VoiceOrbController(
             transition(OrbState.EVALUATING)
             val text = store.readback(mode)
             checkCurrent(token)
-            respond(text, token)
+            respond(text, token, spokenCue = false)
         }
     }
 
@@ -149,6 +153,7 @@ class VoiceOrbController(
             transition(OrbState.DISTILL)
             store.distill()
             checkCurrent(token)
+            _audioCues.tryEmit(OrbAudioCue.SCENE_SAVED)
             transition(OrbState.IDLE)
             _state.value = _state.value.copy(status = "Source-linked scene saved.")
         }
@@ -207,6 +212,7 @@ class VoiceOrbController(
             recorder.start(sessionId)
             _state.value = _state.value.copy(recording = true, partialTranscript = "",
                 status = "Recording locally. Pause to send the turn.")
+            _audioCues.tryEmit(OrbAudioCue.MIC_LISTEN_START)
             val pause = VoicePauseDetector(clock())
             while (!finishRequested) {
                 delay(100)
@@ -220,11 +226,11 @@ class VoiceOrbController(
             val clip = recorder.finish()
             _state.value = _state.value.copy(recording = false, pendingClip = clip,
                 status = "Transcribing the saved audio offline…")
-            transcribeAndRespond(clip, token)
+            transcribeAndRespond(clip, token, spokenCue = true)
         } while (_state.value.handsFree && foreground && generation == token)
     }
 
-    private suspend fun transcribeAndRespond(clip: AudioClip, token: Long) {
+    private suspend fun transcribeAndRespond(clip: AudioClip, token: Long, spokenCue: Boolean) {
         _state.value = _state.value.copy(status = "Transcribing the saved audio offline…")
         val transcript = CompletableDeferred<String>()
         stt.startListening(
@@ -241,10 +247,10 @@ class VoiceOrbController(
         val reply = store.evaluate(text, clip)
         checkCurrent(token)
         _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
-        respond(reply, token)
+        respond(reply, token, spokenCue)
     }
 
-    private suspend fun respond(reply: String?, token: Long) {
+    private suspend fun respond(reply: String?, token: Long, spokenCue: Boolean) {
         if (reply.isNullOrBlank()) {
             transition(OrbState.LISTENING)
             machine.cancel()
@@ -253,6 +259,7 @@ class VoiceOrbController(
             return
         }
         transition(OrbState.SPEAKING)
+        if (spokenCue) _audioCues.tryEmit(OrbAudioCue.SPOKEN_PROBE_START)
         _state.value = _state.value.copy(status = "Speaking. Tap the orb to interrupt.")
         val finished = CompletableDeferred<Unit>()
         tts.speak(reply) { if (generation == token) finished.complete(Unit) }

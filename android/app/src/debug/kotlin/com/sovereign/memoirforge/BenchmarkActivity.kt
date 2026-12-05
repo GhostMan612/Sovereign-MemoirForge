@@ -136,7 +136,7 @@ class BenchmarkActivity : Activity() {
             .put("model_load_count", encoded.modelLoadCount))
 
         val cacheStart = SystemClock.elapsedRealtime()
-        val nativeCache = bridge.encodePrefix(firstPrefixText)
+        val nativeCache = bridge.encodePrefix(firstPrefixText, bridge.currentEpoch())
         report.put("prefix_native_cache_hit", JSONObject()
             .put("wall_ms", SystemClock.elapsedRealtime() - cacheStart)
             .put("native_prefix_ms", nativeCache.prefixMs)

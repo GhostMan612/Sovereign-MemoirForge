@@ -108,6 +108,47 @@ class VoiceOrbControllerTest {
         fun ttsDone() { speaking = false; focus = false; finished!!.invoke() }
     }
 
+    @Test fun typedTextSubmitEmitsNoAudioCues() = runTest {
+        val h = harness()
+        val cues = mutableListOf<OrbAudioCue>()
+        backgroundScope.launch { h.controller.audioCues.collect { cues.add(it) } }
+        h.controller.submitText("The porch was cold.")
+        runCurrent()
+        h.ttsDone()
+        runCurrent()
+        assertTrue(cues.isEmpty())
+    }
+
+    @Test fun voiceCaptureEmitsMicAndSpokenCues() = runTest {
+        val h = harness()
+        val cues = mutableListOf<OrbAudioCue>()
+        backgroundScope.launch { h.controller.audioCues.collect { cues.add(it) } }
+        transcribing(h)
+        assertEquals(listOf(OrbAudioCue.MIC_LISTEN_START), cues)
+        h.finalText()
+        runCurrent()
+        assertEquals(
+            listOf(OrbAudioCue.MIC_LISTEN_START, OrbAudioCue.SPOKEN_PROBE_START), cues)
+        h.ttsDone()
+    }
+
+    @Test fun clipRetryEmitsNoAudioCuesAndDistillEmitsSceneSaved() = runTest {
+        val h = harness()
+        val cues = mutableListOf<OrbAudioCue>()
+        backgroundScope.launch { h.controller.audioCues.collect { cues.add(it) } }
+        h.controller.restorePendingClip(AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000))
+        h.controller.retryTranscription()
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        h.ttsDone()
+        runCurrent()
+        assertTrue(cues.isEmpty())
+        h.controller.distill()
+        runCurrent()
+        assertEquals(listOf(OrbAudioCue.SCENE_SAVED), cues)
+    }
+
     private fun TestScope.harness() = Harness(backgroundScope) { testScheduler.currentTime }
     private fun TestScope.transcribing(h: Harness) {
         h.controller.start()

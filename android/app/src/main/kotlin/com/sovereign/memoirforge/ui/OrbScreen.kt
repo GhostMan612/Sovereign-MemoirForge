@@ -32,9 +32,11 @@ import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.GrillingPreset
 import com.sovereign.memoirforge.data.SessionStatus
+import com.sovereign.memoirforge.voice.OrbAudioCue
 import com.sovereign.memoirforge.voice.OrbState
 import com.sovereign.memoirforge.voice.VoiceOrbState
 import java.util.Locale
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun OrbScreen(
@@ -42,7 +44,7 @@ fun OrbScreen(
     onDraft: (String) -> Unit, onSubmit: () -> Unit, onMic: () -> Unit,
     onOrbTap: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit,
     onPreset: (GrillingPreset) -> Unit, onNewSession: (String) -> Unit, onEndSession: () -> Unit,
-    onDistill: () -> Unit, onEcho: () -> Unit
+    onDistill: () -> Unit, onEcho: () -> Unit, audioCues: SharedFlow<OrbAudioCue>
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var promptEra by rememberSaveable { mutableStateOf<String?>(null) }
@@ -64,23 +66,22 @@ fun OrbScreen(
     val listenSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_orb_listen_start, 1) }
     val probeSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_orb_probe_chime, 1) }
     val savedSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_scene_saved, 1) }
-    var previousOrb by remember { mutableStateOf(voice.orb) }
     DisposableEffect(soundPool) {
         onDispose { soundPool.release() }
     }
     LaunchedEffect(voice.orb) {
         if (voice.orb in setOf(OrbState.LISTENING, OrbState.SPEAKING, OrbState.DISTILL))
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val previous = previousOrb
-        when (voice.orb) {
-            OrbState.LISTENING -> if (previous == OrbState.IDLE)
-                runCatching { soundPool.play(listenSoundId, 0.45f, 0.45f, 1, 0, 1f) }
-            OrbState.SPEAKING -> runCatching { soundPool.play(probeSoundId, 0.4f, 0.4f, 1, 0, 1f) }
-            OrbState.IDLE -> if (previous == OrbState.DISTILL)
-                runCatching { soundPool.play(savedSoundId, 0.45f, 0.45f, 1, 0, 1f) }
-            else -> Unit
+    }
+    LaunchedEffect(audioCues) {
+        audioCues.collect { cue ->
+            val soundId = when (cue) {
+                OrbAudioCue.MIC_LISTEN_START -> listenSoundId
+                OrbAudioCue.SPOKEN_PROBE_START -> probeSoundId
+                OrbAudioCue.SCENE_SAVED -> savedSoundId
+            }
+            runCatching { soundPool.play(soundId, 0.45f, 0.45f, 1, 0, 1f) }
         }
-        previousOrb = voice.orb
     }
     val idle = !state.loading && state.orb == OrbState.IDLE
     val sessionEditable = idle && voice.pendingClip == null

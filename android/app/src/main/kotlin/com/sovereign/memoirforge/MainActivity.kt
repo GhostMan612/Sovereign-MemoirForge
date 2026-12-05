@@ -89,7 +89,13 @@ class MainActivity : ComponentActivity() {
                     if (voice.error != null && voice.pendingClip != null && draft.isBlank())
                         draft = voice.partialTranscript
                 }
-                Scaffold(bottomBar = {
+                val snackbarHostState = remember { SnackbarHostState() }
+                LaunchedEffect(model.busyHints) {
+                    model.busyHints.collect { snackbarHostState.showSnackbar(it) }
+                }
+                Scaffold(
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
                     NavigationBar {
                         listOf("Orb", "Vault", "Manuscript", "Settings").forEach { target ->
                             NavigationBarItem(selected = page == target,
@@ -143,13 +149,18 @@ class MainActivity : ComponentActivity() {
                                 onNewSession = { model.run { newSession(it) } },
                                 onEndSession = { model.run { endSession() } },
                                 onDistill = model::distill,
-                                onEcho = { model.readback(state.echoMode) }
+                                onEcho = { model.readback(state.echoMode) },
+                                audioCues = model.audioCues
                             )
                             "Vault" -> VaultScreen(state,
                                 onEntity = { type, name, pseudo -> model.run { addEntity(type, name, pseudo) } },
                                 onScene = { id, title, body -> model.run { editScene(id, title, body) } },
                                 onResolve = { loop, utterance -> model.run { resolveLoop(loop, utterance) } },
-                                playingPath = playing, onPlay = model::playClip)
+                                playingPath = playing, onPlay = model::playClip,
+                                onRenameSession = { id, title -> model.run { renameSession(id, title) } },
+                                onDeleteOpenLoop = { id -> model.run { deleteOpenLoop(id) } },
+                                onSearchScenes = { query -> model.run { searchScenes(query) } },
+                                onSearchLexemes = { query -> model.run { searchLexemes(query) } })
                             "Manuscript" -> ManuscriptScreen(state,
                                 playingPath = playing, onPlay = model::playClip,
                                 onCreateChapter = { title, era, summary -> model.run { createChapter(title, era, summary) } },
@@ -172,7 +183,12 @@ class MainActivity : ComponentActivity() {
                                     pendingIncludeMetadata = request.includeMetadata
                                     hasPendingExport = true
                                     exportPicker.launch("memoirforge-export.md")
-                                })
+                                },
+                                onDeleteChapter = { id -> model.run { deleteChapter(id) } },
+                                onDeleteScene = { id -> model.run { deleteScene(id) } },
+                                onDeleteEntity = { id -> model.run { deleteEntity(id) } },
+                                onDeleteOpenLoop = { id -> model.run { deleteOpenLoop(id) } },
+                                onSearchScenes = { query -> model.run { searchScenes(query) } })
                             else -> PersonaSettingsScreen(state, voice, model.voiceAvailable,
                                 onHandsFree = { if (it) startVoice(true) else model.handsFree(false) },
                                 onEchoMode = { model.run { chooseEchoMode(it) } },

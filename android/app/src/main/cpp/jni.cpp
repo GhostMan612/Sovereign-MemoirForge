@@ -298,18 +298,19 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_countTokens(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclass, jbyteArray prefix_bytes) {
+Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclass, jbyteArray prefix_bytes, jlong expected_epoch) {
     std::lock_guard<std::mutex> lock(mutex);
     try {
-        const auto op_epoch = epoch.load();
-        operation_epoch.store(op_epoch);
+        const auto expected = static_cast<unsigned long long>(expected_epoch);
+        if (epoch.load() != expected) throw std::runtime_error("GGUF_CANCELLED");
+        operation_epoch.store(expected);
         const auto prefix = bytes(env, prefix_bytes);
-        ensure_active(op_epoch);
+        ensure_active(expected);
         const bool cached = prefix == engine.prefix && prefix_valid();
         long long ms = 0;
         if (!cached) {
             const auto tokens = tokenize(prefix, true, true);
-            ensure_active(op_epoch);
+            ensure_active(expected);
             if (tokens.empty() || static_cast<int>(tokens.size()) >= engine.context_tokens)
                 throw std::runtime_error("GGUF_PREFIX_TOO_LARGE");
             clear_all();
@@ -333,21 +334,22 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclas
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
-    JNIEnv * env, jclass, jbyteArray suffix_bytes, jbyteArray grammar_bytes, jint maximum) {
+    JNIEnv * env, jclass, jbyteArray suffix_bytes, jbyteArray grammar_bytes, jint maximum, jlong expected_epoch) {
     std::lock_guard<std::mutex> lock(mutex);
     llama_sampler * sampler = nullptr;
     try {
-        const auto op_epoch = epoch.load();
-        operation_epoch.store(op_epoch);
+        const auto expected = static_cast<unsigned long long>(expected_epoch);
+        if (epoch.load() != expected) throw std::runtime_error("GGUF_CANCELLED");
+        operation_epoch.store(expected);
         if (maximum < 1 || maximum > 512) throw std::runtime_error("GGUF_INVALID_OUTPUT_BUDGET");
         const auto suffix = tokenize(bytes(env, suffix_bytes), false, true);
-        ensure_active(op_epoch);
+        ensure_active(expected);
         const auto grammar = bytes(env, grammar_bytes);
-        ensure_active(op_epoch);
+        ensure_active(expected);
         if (suffix.empty() || engine.prefix_tokens + static_cast<int>(suffix.size()) + maximum > engine.context_tokens)
             throw std::runtime_error("GGUF_CONTEXT_OVERFLOW");
         trim_suffix();
-        ensure_active(op_epoch);
+        ensure_active(expected);
         auto grammar_sampler = llama_sampler_init_grammar(engine.vocab, grammar.c_str(), "root");
         if (!grammar_sampler) throw std::runtime_error("GGUF_GRAMMAR_FAILED");
         sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -356,7 +358,7 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
         llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
         llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(42));
-        ensure_active(op_epoch);
+        ensure_active(expected);
         const auto prefill = Clock::now();
         decode(suffix.data(), static_cast<int>(suffix.size()), engine.prefix_tokens);
         const auto suffix_ms = elapsed_ms(prefill);
@@ -398,6 +400,11 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
         }
         return failure(env, error);
     }
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_sovereign_memoirforge_ai_NativeMethods_currentEpoch(JNIEnv *, jclass) {
+    return static_cast<jlong>(epoch.load());
 }
 
 extern "C" JNIEXPORT void JNICALL

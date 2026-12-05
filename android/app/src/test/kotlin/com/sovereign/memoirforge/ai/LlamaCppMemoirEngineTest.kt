@@ -104,6 +104,7 @@ class LlamaCppMemoirEngineTest {
         val action = engine.evaluateTurn(turn()).getOrThrow()
         assertTrue(action is InterviewerAction.Probe)
         assertEquals(0, fallback.turns)
+        assertEquals(bridge.epochCounter, bridge.lastGenerateExpectedEpoch)
         assertEquals(EngineKind.LLAMA_CPP, engine.status.value.lastTurnEngine)
         assertEquals(1L, engine.status.value.modelLoadCount)
         assertTrue(engine.status.value.lastTokensPerSecond > 0)
@@ -179,7 +180,13 @@ class LlamaCppMemoirEngineTest {
             loadCount++
             return NativeLoadStats(120, loadCount, 88_000)
         }
-        override fun encodePrefix(prefix: String): NativePrefixStats {
+        var epochCounter = 0L
+        var lastEncodeExpectedEpoch = -1L
+        var lastGenerateExpectedEpoch = -1L
+        override fun currentEpoch(): Long = epochCounter
+        override fun encodePrefix(prefix: String, expectedEpoch: Long): NativePrefixStats {
+            lastEncodeExpectedEpoch = expectedEpoch
+            check(expectedEpoch == epochCounter) { "GGUF_CANCELLED" }
             encodeCalls++
             val hit = prefix == lastPrefix
             lastPrefix = prefix
@@ -191,11 +198,13 @@ class LlamaCppMemoirEngineTest {
             countHook?.invoke()
             return 100
         }
-        override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int): NativeGeneration {
+        override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int, expectedEpoch: Long): NativeGeneration {
+            lastGenerateExpectedEpoch = expectedEpoch
+            check(expectedEpoch == epochCounter) { "GGUF_CANCELLED" }
             generateCalls++
             return NativeGeneration(output, 0, 11, 250, 40, 12, 48.0, 88_000, 80, 40, loadCount, true)
         }
-        override fun cancel() = Unit
+        override fun cancel() { epochCounter++ }
         override fun unload() { unloadCalls++ }
     }
 }

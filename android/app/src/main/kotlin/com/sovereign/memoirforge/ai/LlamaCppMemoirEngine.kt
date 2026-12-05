@@ -7,7 +7,6 @@ import com.sovereign.memoirforge.core.DeviceConditions
 import com.sovereign.memoirforge.core.HardwareGate
 import com.sovereign.memoirforge.voice.InterviewerAction
 import java.io.File
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +29,6 @@ class LlamaCppMemoirEngine(
     private val _status = MutableStateFlow(EngineStatus())
     override val status = _status.asStateFlow()
 
-    private val inferenceEpoch = AtomicLong(0)
     private var loadedPath: String? = null
     private var loadedContext = 0
     private var loadedThreads = 0
@@ -137,7 +135,7 @@ class LlamaCppMemoirEngine(
     }
 
     override suspend fun evaluateTurn(context: InterviewTurnContext): Result<InterviewerAction> = runCatching {
-        val epochAtStart = inferenceEpoch.get()
+        val epochAtStart = bridge.currentEpoch()
         val native = mutex.withLock {
             if (cancelledSince(epochAtStart)) {
                 fallbackStatus("GGUF_CANCELLED")
@@ -152,7 +150,7 @@ class LlamaCppMemoirEngine(
     ): Result<DistilledSceneDraft> = runCatching {
         require(rawUtterances.isNotEmpty() && rawUtterances.all { it.isNotBlank() })
         require(voicePreservationBias in 0f..1f)
-        val epochAtStart = inferenceEpoch.get()
+        val epochAtStart = bridge.currentEpoch()
         val baseline = fallback.distillScene(rawUtterances, voicePreservationBias).getOrThrow()
         val native = mutex.withLock {
             if (cancelledSince(epochAtStart)) {
@@ -173,11 +171,10 @@ class LlamaCppMemoirEngine(
     }
 
     override fun cancelInference() {
-        inferenceEpoch.incrementAndGet()
         bridge.cancel()
     }
 
-    private fun cancelledSince(epoch: Long): Boolean = inferenceEpoch.get() != epoch
+    private fun cancelledSince(epoch: Long): Boolean = bridge.currentEpoch() != epoch
 
     private fun nativeTurn(context: InterviewTurnContext, epochAtStart: Long): InterviewerAction? {
         val rejected = unavailableReason()
@@ -213,7 +210,7 @@ class LlamaCppMemoirEngine(
                 return null
             }
             val generation = bridge.generateConstrained(budget.suffix, InterviewGrammar.INTERVIEW,
-                budget.reservedOutputTokens)
+                budget.reservedOutputTokens, epochAtStart)
             _status.value = _status.value.copy(active = EngineKind.LLAMA_CPP, modelLoaded = true,
                 prefixHash = prefixHash, thermalStatus = capabilities.thermalStatus,
                 recalledSnippetsDropped = context.recalledMemorySnippets.size - budget.retainedRecall.size,
@@ -269,7 +266,7 @@ class LlamaCppMemoirEngine(
                 fallbackStatus("Thermal status ${capabilities.thermalStatus} blocked distillation")
                 return null
             }
-            val generation = bridge.generateConstrained(budget.suffix, InterviewGrammar.DISTILLATION, 160)
+            val generation = bridge.generateConstrained(budget.suffix, InterviewGrammar.DISTILLATION, 160, epochAtStart)
             val output = StrictJson.objectValue(generation.output)
             val title = output.requiredText("suggested_title").trim().take(80)
             require(title.isNotBlank()) { "The model returned a blank title" }
@@ -287,7 +284,8 @@ class LlamaCppMemoirEngine(
                 lastTokensPerSecond = generation.tokensPerSecond, peakRssKiB = generation.peakRssKiB,
                 modelLoadCount = generation.modelLoadCount, lastTurnEngine = EngineKind.LLAMA_CPP,
                 fallbackReason = null)
-            DistilledSceneDraft(title, baseline.polishedMarkdown, baseline.flaggedCrutchWords, loops)
+            DistilledSceneDraft(title, baseline.polishedMarkdown, baseline.flaggedCrutchWords, loops,
+                "Native title & open-loop extraction + deterministic voice-preserving prose")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -310,7 +308,7 @@ class LlamaCppMemoirEngine(
 
     private fun encodePrefixLocked(document: String) {
         try {
-            val encoded = bridge.encodePrefix(document)
+            val encoded = bridge.encodePrefix(document, bridge.currentEpoch())
             prefixEncoded = true
             _status.value = _status.value.copy(active = EngineKind.LLAMA_CPP, modelLoaded = true,
                 prefixHash = prefixHash, prefixTokens = encoded.prefixTokens, prefixMs = encoded.prefixMs,

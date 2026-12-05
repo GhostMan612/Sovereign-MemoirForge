@@ -70,7 +70,7 @@ The engine never unloads or reloads model weights for a persona edit. `LlamaCppM
 
 The static prefix and the current turn are mandatory. Recall snippets are ordered oldest-first and removed one at a time until the request fits. If the mandatory prompt still does not fit, the turn fails closed and falls back rather than silently truncating the persona or the narrator's current words. The resulting `BudgetedTurn` records the input token count, reserved output, dropped recall count, and retained snippets. Native generation independently rejects any request where prefix, suffix, and maximum output exceed the context.
 
-Distillation uses the same trimmer with a 160-token output reserve and the distillation grammar.
+Distillation uses the same trimmer with a 160-token output reserve and the distillation grammar. By design, native distillation extracts only the suggested title and open loops; the scene prose itself is assembled deterministically from the narrator's verbatim turns (voice-preserving), never rewritten by the 0.5B model.
 
 ### Constrained generation and strict parsing
 

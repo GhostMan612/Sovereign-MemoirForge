@@ -3,6 +3,7 @@
 
 package com.sovereign.memoirforge.core
 
+import androidx.annotation.VisibleForTesting
 import com.sovereign.memoirforge.ai.EngineKind
 import com.sovereign.memoirforge.ai.EngineStatus
 import com.sovereign.memoirforge.ai.InterviewTurnContext
@@ -32,6 +33,8 @@ data class StudioState(
     val reply: String = "",
     val actionJson: String = "",
     val crutches: List<CrutchWord> = emptyList(),
+    val sceneSearchResults: List<Scene> = emptyList(),
+    val lexemeSearchResults: List<Lexeme> = emptyList(),
     val proseLexicon: ProseLexicon = ProseLexicon(),
     val proustPrompts: List<ProustPrompt> = emptyList(),
     val engine: EngineStatus = EngineStatus(),
@@ -102,8 +105,8 @@ class MemoirStudio(
         _state.value = _state.value.copy(activeSessionId = null)
     }
 
+    @VisibleForTesting
     suspend fun beginListening() = operation { transition(OrbState.LISTENING) }
-    suspend fun cancelListening() = operation { machine.cancel() }
 
     suspend fun ensureRecordingSession() = operation {
         if (_state.value.activeSessionId == null) {
@@ -202,7 +205,7 @@ class MemoirStudio(
         val draft = engine.distillScene(sources.map { it.verbatimText }).getOrThrow()
         memoir.saveDistillation(sessionId, draft.suggestedTitle, draft.polishedMarkdown)
         val route = if (engine.status.value.lastTurnEngine == EngineKind.LLAMA_CPP)
-            "Native GGUF distillation" else "Deterministic fallback distillation"
+            "Native title & open-loop extraction + deterministic voice-preserving prose" else "Deterministic distillation"
         _state.value = _state.value.copy(activeSessionId = null,
             reply = "Saved a source-linked scene with $route. Your original wording is unchanged; edit the scene in Vault.")
         transition(OrbState.IDLE)
@@ -245,6 +248,20 @@ class MemoirStudio(
         write(markdown)
         _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
             "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
+    }
+
+    suspend fun deleteChapter(id: Long) = operation { memoir.deleteChapter(id) }
+    suspend fun deleteScene(id: Long) = operation { memoir.deleteScene(id) }
+    suspend fun deleteEntity(id: Long) = operation { memoir.deleteEntity(id) }
+    suspend fun deleteOpenLoop(id: Long) = operation { memoir.deleteOpenLoop(id) }
+    suspend fun renameSession(id: Long, title: String) = operation { memoir.renameSession(id, title) }
+
+    suspend fun searchScenes(text: String) = operation(refreshVault = false) {
+        _state.value = _state.value.copy(sceneSearchResults = memoir.searchScenes(text))
+    }
+
+    suspend fun searchLexemes(text: String) = operation(refreshVault = false) {
+        _state.value = _state.value.copy(lexemeSearchResults = lexical.searchLexemes(text))
     }
 
     suspend fun resolveLoop(id: Long, utteranceId: Long) = operation { memoir.resolveOpenLoop(id, utteranceId) }

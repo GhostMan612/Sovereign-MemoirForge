@@ -16,6 +16,12 @@ enum class EchoMode {
     POLISHED
 }
 
+enum class OrbAudioCue {
+    MIC_LISTEN_START,
+    SPOKEN_PROBE_START,
+    SCENE_SAVED
+}
+
 data class ExtractedEntity(
     val type: String,
     val realName: String,
