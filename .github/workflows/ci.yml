@@ -2,39 +2,87 @@ name: CI
 
 on:
   push:
-    branches: [main, master, "feat/**"]
   pull_request:
-    branches: [main, master]
 
 permissions:
   contents: read
 
 jobs:
-  seed-and-android:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Build and verify deterministic seed
-        run: python etl/build_seed_db.py
-      - name: Verify generated seed is bundled byte-for-byte
-        run: cmp etl/out/lexical_seed.db android/app/src/main/assets/lexical_seed.db
-      - uses: actions/setup-java@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Install pinned Android toolchain
-        run: sdkmanager "platforms;android-35" "build-tools;34.0.0"
-      - name: JVM tests, debug APK, and lint
-        run: ./gradlew testDebugUnitTest assembleDebug lintDebug
+          python-version: '3.11'
+
+      - name: Build and verify deterministic seed
+        run: python3 etl/build_seed_db.py
+
+      - name: Verify generated seed is bundled byte-for-byte
+        run: cmp etl/out/lexical_seed.db android/app/src/main/assets/lexical_seed.db
+
+      - name: Set up Android SDK, NDK, and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1'
+
+      - name: Run JVM tests, lint, and debug assembly
         working-directory: android
-      - uses: actions/upload-artifact@v4
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
+
+      - name: Verify 16 KB ELF alignment and zipalign
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          import zipfile
+          from pathlib import Path
+
+          sdk_root = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ["ANDROID_HOME"])
+          readelf = sdk_root / "ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          zipalign = sdk_root / "build-tools/35.0.0/zipalign"
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          if not readelf.exists() or not zipalign.exists() or not apk.exists():
+              sys.exit(f"missing tool or APK: readelf={readelf} zipalign={zipalign} apk={apk}")
+          with tempfile.TemporaryDirectory() as work:
+              with zipfile.ZipFile(apk) as archive:
+                  names = [n for n in archive.namelist() if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
+                  if not names:
+                      sys.exit("no arm64-v8a libraries packaged")
+                  for name in names:
+                      target = Path(work) / name
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(archive.read(name))
+                      output = subprocess.run([str(readelf), "-lW", str(target)], check=True, capture_output=True, text=True).stdout
+                      aligns = []
+                      for line in output.splitlines():
+                          parts = line.split()
+                          if parts and parts[0] == "LOAD":
+                              aligns.append(int(parts[-1], 16))
+                      if not aligns or min(aligns) < 0x4000:
+                          sys.exit(f"{name}: LOAD alignments {aligns} are not all >= 0x4000")
+                      print(f"{name}: PASS ({', '.join(hex(a) for a in sorted(set(aligns)))})")
+          subprocess.run([str(zipalign), "-c", "-P", "16", "4", str(apk)], check=True)
+          print("16 KB ELF alignment and zipalign: PASS")
+          PY
+
+      - name: Upload verification outputs
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: memoirforge-verification

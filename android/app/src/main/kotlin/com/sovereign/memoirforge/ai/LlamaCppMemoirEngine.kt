@@ -7,6 +7,7 @@ import com.sovereign.memoirforge.core.DeviceConditions
 import com.sovereign.memoirforge.core.HardwareGate
 import com.sovereign.memoirforge.voice.InterviewerAction
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,8 +30,10 @@ class LlamaCppMemoirEngine(
     private val _status = MutableStateFlow(EngineStatus())
     override val status = _status.asStateFlow()
 
+    private val inferenceEpoch = AtomicLong(0)
     private var loadedPath: String? = null
     private var loadedContext = 0
+    private var loadedThreads = 0
     private var prefixText: String? = null
     private var prefixHash = ""
     private var prefixEncoded = false
@@ -62,7 +65,7 @@ class LlamaCppMemoirEngine(
                     fallbackReason = "GGUF models must be imported into private model storage")
                 return@withLock
             }
-            if (loadedPath == file.canonicalPath && loadedContext == contextTokens) {
+            if (loadedPath == file.canonicalPath && loadedContext == contextTokens && loadedThreads == cpuThreads) {
                 _status.value = _status.value.copy(tier = tier, thermalStatus = capabilities.thermalStatus,
                     cpuThreads = cpuThreads)
                 return@withLock
@@ -89,6 +92,7 @@ class LlamaCppMemoirEngine(
                 val load = bridge.load(file.absolutePath, contextTokens, cpuThreads)
                 loadedPath = file.canonicalPath
                 loadedContext = contextTokens
+                loadedThreads = cpuThreads
                 modelLoadCount = load.modelLoadCount
                 prefixEncoded = false
                 val spec = ModelCatalog.approved.firstOrNull { it.fileName == file.name }
@@ -133,7 +137,13 @@ class LlamaCppMemoirEngine(
     }
 
     override suspend fun evaluateTurn(context: InterviewTurnContext): Result<InterviewerAction> = runCatching {
-        val native = mutex.withLock { nativeTurn(context) }
+        val epochAtStart = inferenceEpoch.get()
+        val native = mutex.withLock {
+            if (cancelledSince(epochAtStart)) {
+                fallbackStatus("GGUF_CANCELLED")
+                null
+            } else nativeTurn(context, epochAtStart)
+        }
         native ?: fallback.evaluateTurn(context).getOrThrow()
     }
 
@@ -142,8 +152,14 @@ class LlamaCppMemoirEngine(
     ): Result<DistilledSceneDraft> = runCatching {
         require(rawUtterances.isNotEmpty() && rawUtterances.all { it.isNotBlank() })
         require(voicePreservationBias in 0f..1f)
+        val epochAtStart = inferenceEpoch.get()
         val baseline = fallback.distillScene(rawUtterances, voicePreservationBias).getOrThrow()
-        val native = mutex.withLock { nativeDistillation(rawUtterances, voicePreservationBias, baseline) }
+        val native = mutex.withLock {
+            if (cancelledSince(epochAtStart)) {
+                fallbackStatus("GGUF_CANCELLED")
+                null
+            } else nativeDistillation(rawUtterances, voicePreservationBias, baseline, epochAtStart)
+        }
         native ?: baseline
     }
 
@@ -157,10 +173,13 @@ class LlamaCppMemoirEngine(
     }
 
     override fun cancelInference() {
+        inferenceEpoch.incrementAndGet()
         bridge.cancel()
     }
 
-    private fun nativeTurn(context: InterviewTurnContext): InterviewerAction? {
+    private fun cancelledSince(epoch: Long): Boolean = inferenceEpoch.get() != epoch
+
+    private fun nativeTurn(context: InterviewTurnContext, epochAtStart: Long): InterviewerAction? {
         val rejected = unavailableReason()
         if (rejected != null) {
             fallbackStatus(rejected)
@@ -171,7 +190,11 @@ class LlamaCppMemoirEngine(
             fallbackStatus("Persona prefix is not ready")
             return null
         }
-        val capabilities = conditions.capabilities()
+        if (cancelledSince(epochAtStart)) {
+            fallbackStatus("GGUF_CANCELLED")
+            return null
+        }
+        var capabilities = conditions.capabilities()
         if (capabilities.thermalStatus >= EngineHardwareLimits.SEVERE_THERMAL_STATUS) {
             fallbackStatus("Thermal status ${capabilities.thermalStatus} blocked this turn")
             return null
@@ -180,6 +203,15 @@ class LlamaCppMemoirEngine(
             val budget = TokenBudgetTrimmer.fit(prefix, MemoirLlmEngine.turnRequest(context),
                 context.recalledMemorySnippets, maximumOutput = TokenBudgetTrimmer.OUTPUT,
                 purpose = "interview", countTokens = bridge::countTokens)
+            if (cancelledSince(epochAtStart)) {
+                fallbackStatus("GGUF_CANCELLED")
+                return null
+            }
+            capabilities = conditions.capabilities()
+            if (capabilities.thermalStatus >= EngineHardwareLimits.SEVERE_THERMAL_STATUS) {
+                fallbackStatus("Thermal status ${capabilities.thermalStatus} blocked this turn")
+                return null
+            }
             val generation = bridge.generateConstrained(budget.suffix, InterviewGrammar.INTERVIEW,
                 budget.reservedOutputTokens)
             _status.value = _status.value.copy(active = EngineKind.LLAMA_CPP, modelLoaded = true,
@@ -203,7 +235,7 @@ class LlamaCppMemoirEngine(
     }
 
     private fun nativeDistillation(
-        rawUtterances: List<String>, bias: Float, baseline: DistilledSceneDraft
+        rawUtterances: List<String>, bias: Float, baseline: DistilledSceneDraft, epochAtStart: Long
     ): DistilledSceneDraft? {
         val rejected = unavailableReason()
         if (rejected != null) {
@@ -214,7 +246,11 @@ class LlamaCppMemoirEngine(
             fallbackStatus("Persona prefix is not ready")
             return null
         }
-        val capabilities = conditions.capabilities()
+        if (cancelledSince(epochAtStart)) {
+            fallbackStatus("GGUF_CANCELLED")
+            return null
+        }
+        var capabilities = conditions.capabilities()
         if (capabilities.thermalStatus >= EngineHardwareLimits.SEVERE_THERMAL_STATUS) {
             fallbackStatus("Thermal status ${capabilities.thermalStatus} blocked distillation")
             return null
@@ -224,6 +260,15 @@ class LlamaCppMemoirEngine(
                 .put("raw_turns", JSONArray(rawUtterances)).toString()
             val budget = TokenBudgetTrimmer.fit(prefix, request, emptyList(), maximumOutput = 160,
                 purpose = "distill", countTokens = bridge::countTokens)
+            if (cancelledSince(epochAtStart)) {
+                fallbackStatus("GGUF_CANCELLED")
+                return null
+            }
+            capabilities = conditions.capabilities()
+            if (capabilities.thermalStatus >= EngineHardwareLimits.SEVERE_THERMAL_STATUS) {
+                fallbackStatus("Thermal status ${capabilities.thermalStatus} blocked distillation")
+                return null
+            }
             val generation = bridge.generateConstrained(budget.suffix, InterviewGrammar.DISTILLATION, 160)
             val output = StrictJson.objectValue(generation.output)
             val title = output.requiredText("suggested_title").trim().take(80)
@@ -285,6 +330,7 @@ class LlamaCppMemoirEngine(
         if (loadedPath != null) runCatching { bridge.unload() }
         loadedPath = null
         loadedContext = 0
+        loadedThreads = 0
         prefixEncoded = false
     }
 

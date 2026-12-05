@@ -9,6 +9,7 @@ import com.sovereign.memoirforge.ai.JniMemoirBridge
 import com.sovereign.memoirforge.ai.LlamaCppMemoirEngine
 import com.sovereign.memoirforge.ai.ModelStorageManager
 import com.sovereign.memoirforge.core.AndroidDeviceConditions
+import com.sovereign.memoirforge.core.MemoryPressurePolicy
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.data.BundledSqlConnection
 import com.sovereign.memoirforge.data.LexicalRefDatabase
@@ -19,9 +20,23 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MemoirApplication : Application() {
     private var studio: MemoirStudio? = null
+    private val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val running = studio ?: return
+        if (MemoryPressurePolicy.shouldCancelInference(level)) running.cancelInference()
+        if (MemoryPressurePolicy.shouldUnloadEngine(level)) {
+            trimScope.launch { runCatching { running.unloadEngine() } }
+        }
+    }
 
     @Synchronized
     fun openStudio(): MemoirStudio {

@@ -6,6 +6,7 @@ package com.sovereign.memoirforge.editor
 import com.sovereign.memoirforge.data.Chapter
 import com.sovereign.memoirforge.data.Confidence
 import com.sovereign.memoirforge.data.Entity
+import com.sovereign.memoirforge.data.EntityType
 import com.sovereign.memoirforge.data.MemoirExportRequest
 import com.sovereign.memoirforge.data.Scene
 import com.sovereign.memoirforge.data.Utterance
@@ -18,7 +19,11 @@ import java.util.Locale
 class PseudonymSubstitutor(entities: List<Entity>) {
     private val replacements = entities
         .filter { it.realName.isNotBlank() && it.pseudonym.isNotBlank() }
-        .sortedWith(compareByDescending<Entity> { it.realName.length }.thenBy { it.id })
+        .sortedWith(
+            compareByDescending<Entity> { it.realName.length }
+                .thenBy { typePrecedence(it.type) }
+                .thenBy { it.id }
+        )
         .distinctBy { it.realName.lowercase(Locale.ROOT) }
     private val pattern = replacements.takeIf { it.isNotEmpty() }?.let { ordered ->
         Regex("(?<![\\p{L}\\p{N}])(" + ordered.joinToString("|") { Regex.escape(it.realName) } +
@@ -33,14 +38,25 @@ class PseudonymSubstitutor(entities: List<Entity>) {
         }
     }
 
+    private fun typePrecedence(type: EntityType): Int = when (type) {
+        EntityType.PERSON -> 0
+        EntityType.PLACE -> 1
+        EntityType.EVENT -> 2
+    }
+
     private fun preserveCase(original: String, replacement: String): String {
         val letters = original.filter { it.isLetter() }
+        val words = Regex("[\\p{L}]+").findAll(original).map { it.value }.toList()
+        val titleCased = words.isNotEmpty() && words.all { word ->
+            word.first().isUpperCase() && word.drop(1).none { it.isUpperCase() }
+        }
         return when {
             letters.isEmpty() -> replacement
             letters.all { it.isUpperCase() } -> replacement.uppercase(Locale.ROOT)
             letters.all { it.isLowerCase() } -> replacement.lowercase(Locale.ROOT)
-            letters.first().isUpperCase() && letters.drop(1).none { it.isUpperCase() } ->
-                replacement.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            titleCased -> replacement.split(' ').joinToString(" ") { word ->
+                word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            }
             else -> replacement
         }
     }

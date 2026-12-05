@@ -46,7 +46,12 @@ class MainActivity : ComponentActivity() {
                 val page by destination.collectAsStateWithLifecycle()
                 var draft by rememberSaveable { mutableStateOf("") }
                 var requestedHandsFree by remember { mutableStateOf(false) }
-                var pendingExport by remember { mutableStateOf<MemoirExportRequest?>(null) }
+                var hasPendingExport by rememberSaveable { mutableStateOf(false) }
+                var pendingExportTitle by rememberSaveable { mutableStateOf("") }
+                var pendingChapterId by rememberSaveable { mutableLongStateOf(-1L) }
+                var pendingUsePseudonyms by rememberSaveable { mutableStateOf(false) }
+                var pendingIncludeAppendix by rememberSaveable { mutableStateOf(false) }
+                var pendingIncludeMetadata by rememberSaveable { mutableStateOf(true) }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     if (it) model.startVoice(requestedHandsFree)
                     else model.run { reportError("Microphone permission denied. Text input remains available.") }
@@ -58,9 +63,16 @@ class MainActivity : ComponentActivity() {
                 val exportPicker = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("text/markdown")
                 ) { uri ->
-                    val request = pendingExport
-                    pendingExport = null
+                    val request = if (hasPendingExport) MemoirExportRequest(
+                        pendingExportTitle,
+                        pendingChapterId.takeIf { it >= 0 },
+                        pendingUsePseudonyms,
+                        pendingIncludeAppendix,
+                        pendingIncludeMetadata
+                    ) else null
+                    hasPendingExport = false
                     if (uri != null && request != null) model.export(request, uri)
+                    else if (uri != null) model.run { reportError("The export request was lost. Please export again.") }
                 }
                 fun startVoice(handsFree: Boolean = false) {
                     if (state.loading) return
@@ -147,7 +159,12 @@ class MainActivity : ComponentActivity() {
                                     destination.value = "Orb"
                                 },
                                 onExport = { request ->
-                                    pendingExport = request
+                                    pendingExportTitle = request.title
+                                    pendingChapterId = request.chapterId ?: -1L
+                                    pendingUsePseudonyms = request.usePseudonyms
+                                    pendingIncludeAppendix = request.includeAppendix
+                                    pendingIncludeMetadata = request.includeMetadata
+                                    hasPendingExport = true
                                     exportPicker.launch("memoirforge-export.md")
                                 })
                             else -> PersonaSettingsScreen(state, voice, model.voiceAvailable,
@@ -168,8 +185,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        model.stopAudio()
-        DeepLinkDestination.fromUri(intent.dataString)?.let { destination.value = it }
+        DeepLinkDestination.fromUri(intent.dataString)?.let { target ->
+            model.stopAudio()
+            destination.value = target
+        }
     }
 
     override fun onStart() { super.onStart(); model.onForeground() }

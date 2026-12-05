@@ -56,10 +56,19 @@ object GapRadarBuilder {
         val byBirthYear = mentions.filter { it.mentionedYear != null && it.mentionedAge != null }
             .groupBy { it.mentionedYear!! - it.mentionedAge!! }
             .toSortedMap()
-        val births = byBirthYear.keys.toList()
-        return births.zipWithNext().map { (earlierBirth, laterBirth) ->
-            val earlier = byBirthYear.getValue(earlierBirth).minBy { it.utteranceId }
-            val later = byBirthYear.getValue(laterBirth).minBy { it.utteranceId }
+        val clusters = mutableListOf<MutableList<Pair<Int, EntityMentionView>>>()
+        byBirthYear.forEach { (birthYear, group) ->
+            val representative = group.minBy { it.utteranceId }
+            val current = clusters.lastOrNull()
+            if (current != null && birthYear - current.last().first <= 1) {
+                current += birthYear to representative
+            } else {
+                clusters += mutableListOf(birthYear to representative)
+            }
+        }
+        return clusters.zipWithNext().map { (earlierCluster, laterCluster) ->
+            val (earlierBirth, earlier) = earlierCluster.minBy { it.second.utteranceId }
+            val (laterBirth, later) = laterCluster.minBy { it.second.utteranceId }
             TimelineConflict(entity.id, entity.realName, entity.type, earlier, later,
                 "Age and year imply birth years $earlierBirth and $laterBirth for ${entity.realName}. " +
                     "One of these sources needs a correction.")

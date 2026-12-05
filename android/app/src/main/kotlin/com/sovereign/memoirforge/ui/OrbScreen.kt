@@ -28,6 +28,7 @@ import com.sovereign.memoirforge.data.GrillingPreset
 import com.sovereign.memoirforge.data.SessionStatus
 import com.sovereign.memoirforge.voice.OrbState
 import com.sovereign.memoirforge.voice.VoiceOrbState
+import java.util.Locale
 
 @Composable
 fun OrbScreen(
@@ -139,7 +140,7 @@ fun OrbScreen(
                     pair.forEach { preset ->
                         FilterChip(selected = state.preset == preset, onClick = { onPreset(preset) },
                             enabled = sessionEditable && state.activeSessionId == null,
-                            label = { Text(preset.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                            label = { Text(preset.name.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase(Locale.ROOT) }) })
                     }
                 }
             }

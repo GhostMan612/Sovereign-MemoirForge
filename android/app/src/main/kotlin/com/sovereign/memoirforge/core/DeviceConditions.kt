@@ -23,14 +23,9 @@ class AndroidDeviceConditions(context: Context) : DeviceConditions {
         val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             application.getSystemService(PowerManager::class.java).currentThermalStatus
         } else {
+            // No PowerManager thermal API before Android Q; 0 (THERMAL_STATUS_NONE/unknown) is reported.
             0
         }
         return DeviceCapabilities(memory.totalMem, storage.availableBytes, thermal)
-    }
-
-    companion object {
-        fun compactDefaults(): DeviceConditions = DeviceConditions {
-            DeviceCapabilities(4_000_000_000L, Long.MAX_VALUE, 0)
-        }
     }
 }

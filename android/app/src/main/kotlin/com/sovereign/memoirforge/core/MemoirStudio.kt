@@ -81,6 +81,8 @@ class MemoirStudio(
 
     fun cancelInference() { engine.cancelInference() }
 
+    suspend fun unloadEngine() = operation(refreshVault = false) { engine.unload() }
+
     suspend fun choosePreset(preset: GrillingPreset) = operation {
         check(_state.value.activeSessionId == null) { "End the active session before changing its preset" }
         _state.value = _state.value.copy(preset = preset)

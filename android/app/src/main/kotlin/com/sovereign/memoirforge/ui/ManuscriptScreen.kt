@@ -29,6 +29,7 @@ import com.sovereign.memoirforge.data.Scene
 import com.sovereign.memoirforge.data.Speaker
 import com.sovereign.memoirforge.editor.GapRadarBuilder
 import com.sovereign.memoirforge.editor.ProseCoachAnalyzer
+import java.util.Locale
 
 @Composable
 fun ManuscriptScreen(
@@ -178,7 +179,7 @@ fun ManuscriptScreen(
                 if (state.vault.entities.isEmpty()) item {
                     Text("No cast entries yet. Add people, places, or named events in the Vault.")
                 }
-                items(state.vault.entities.sortedWith(compareBy<Entity> { it.type.ordinal }.thenBy { it.realName.lowercase() }),
+                items(state.vault.entities.sortedWith(compareBy<Entity> { it.type.ordinal }.thenBy { it.realName.lowercase(Locale.ROOT) }),
                     key = { "cast-${it.id}" }) { entity ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

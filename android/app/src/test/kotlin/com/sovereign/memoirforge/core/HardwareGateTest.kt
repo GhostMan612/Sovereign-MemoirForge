@@ -3,6 +3,7 @@
 
 package com.sovereign.memoirforge.core
 
+import android.content.ComponentCallbacks2
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -15,7 +16,19 @@ class HardwareGateTest {
         assertEquals(2048, tier.contextTokens)
         assertEquals(2, tier.cpuThreads)
         assertEquals(1_100_000_000L, tier.maxModelBytes)
-        assertFalse(tier.allowConcurrentSttAndLlm)
+    }
+
+    @Test fun memoryPressurePolicyCancelsAndUnloadsOnlyAtActionableLevels() {
+        assertFalse(MemoryPressurePolicy.shouldCancelInference(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
+        assertFalse(MemoryPressurePolicy.shouldUnloadEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
+        assertTrue(MemoryPressurePolicy.shouldCancelInference(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        assertTrue(MemoryPressurePolicy.shouldUnloadEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        assertTrue(MemoryPressurePolicy.shouldCancelInference(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
+        assertTrue(MemoryPressurePolicy.shouldUnloadEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
+        assertTrue(MemoryPressurePolicy.shouldCancelInference(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertFalse(MemoryPressurePolicy.shouldUnloadEngine(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertTrue(MemoryPressurePolicy.shouldCancelInference(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
+        assertTrue(MemoryPressurePolicy.shouldUnloadEngine(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
     }
 
     @Test fun heatStorageAndModelCeilingsAreEnforced() {

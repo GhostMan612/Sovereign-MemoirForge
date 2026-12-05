@@ -66,6 +66,38 @@ class LlamaCppMemoirEngineTest {
         assertTrue(engine.status.value.modelLoaded)
     }
 
+    @Test fun cancelDuringTokenCountingPreventsGeneration() = runTest {
+        ready()
+        bridge.countHook = { engine.cancelInference() }
+        val action = engine.evaluateTurn(turn()).getOrThrow()
+        assertEquals(InterviewerAction.ListenMore, action)
+        assertEquals(1, fallback.turns)
+        assertEquals(0, bridge.generateCalls)
+        assertEquals("GGUF_CANCELLED", engine.status.value.fallbackReason)
+    }
+
+    @Test fun thermalEscalationDuringBudgetingBlocksGeneration() = runTest {
+        ready()
+        bridge.countHook = { thermal = 3 }
+        engine.evaluateTurn(turn()).getOrThrow()
+        assertEquals(1, fallback.turns)
+        assertEquals(0, bridge.generateCalls)
+        assertTrue(engine.status.value.fallbackReason!!.contains("Thermal"))
+    }
+
+    @Test fun changedThreadOrContextConfigurationReloadsWeights() = runTest {
+        ready()
+        assertEquals(1, bridge.loadCalls)
+        engine.loadModel(model.absolutePath, 2048, 1).getOrThrow()
+        assertEquals(2, bridge.loadCalls)
+        assertEquals(1, engine.status.value.cpuThreads)
+        engine.loadModel(model.absolutePath, 2048, 1).getOrThrow()
+        assertEquals(2, bridge.loadCalls)
+        engine.loadModel(model.absolutePath, 1024, 1).getOrThrow()
+        assertEquals(3, bridge.loadCalls)
+        assertEquals(1024, engine.status.value.contextTokens)
+    }
+
     @Test fun nativeEvaluationUsesConstrainedBridgeWhenReady() = runTest {
         ready()
         bridge.output = """{"action":"PROBE","spoken_text":"What did the rain sound like?","target_gap":"sensory"}"""
@@ -153,10 +185,16 @@ class LlamaCppMemoirEngineTest {
             lastPrefix = prefix
             return NativePrefixStats(if (hit) 0 else 18, 80, hit, loadCount)
         }
-        override fun clearSuffixKeepPrefix() = Unit
-        override fun countTokens(prefix: String, suffix: String) = 100
-        override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int) = NativeGeneration(
-            output, 0, 11, 250, 40, 12, 48.0, 88_000, 80, 40, loadCount, true)
+        var countHook: (() -> Unit)? = null
+        var generateCalls = 0
+        override fun countTokens(prefix: String, suffix: String): Int {
+            countHook?.invoke()
+            return 100
+        }
+        override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int): NativeGeneration {
+            generateCalls++
+            return NativeGeneration(output, 0, 11, 250, 40, 12, 48.0, 88_000, 80, 40, loadCount, true)
+        }
         override fun cancel() = Unit
         override fun unload() { unloadCalls++ }
     }

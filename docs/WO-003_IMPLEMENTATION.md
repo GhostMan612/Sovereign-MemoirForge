@@ -101,7 +101,7 @@ Only entities whose names actually appear in the current utterance are persisted
 - the constrained output fails strict JSON/schema validation
 - inference is cancelled (`GGUF_CANCELLED`)
 
-`EngineStatus` exposes the active route, load count, prefix telemetry, per-turn timings, peak RSS, and the last fallback reason. The Orb shows whether the last turn was native or deterministic; Settings shows the resident model, context, threads, thermal status, prefix cache state, and import control.
+`EngineStatus` exposes the active route, load count, prefix telemetry, per-turn timings, peak RSS, and the last fallback reason. Settings shows the resident model, context, threads, thermal status, prefix cache state, and import control. (WO-004 later removed the Orb last-route line for calm; at WO-003 time the Orb showed the badge and last route.)
 
 Cancellation is wired to Home/stop, `stopAudio`, and the benchmark. The next turn after cancellation can use the same resident model and prefix without a reload; the benchmark verifies this explicitly.
 
@@ -129,7 +129,7 @@ The host-side `scripts/download_benchmark_model.py` is only a reproducible way t
 - **Settings → Resident Engine** shows the engine badge, model name/bytes, compact tier, context, threads, thermal status, prefix token count, prefix time, cache state, load count, last-turn tokens/second, first-token time, prefill time, peak RSS, and fallback reason.
 - **Import approved GGUF** opens the system document picker while the orb is idle, verifies the file, loads it, re-encodes the persona, and reports success without restarting the app.
 - **Apply** re-encodes only when the rendered persona changed. Edits remain buffered until Apply.
-- **Orb** shows the resident/fallback badge and the last route.
+- **Orb** shows the resident/fallback badge. (The last-route line was removed by the WO-004 restraint pass.)
 - **Stop/Home** cancels native inference as well as voice/playback work.
 
 ### Debug benchmark harness

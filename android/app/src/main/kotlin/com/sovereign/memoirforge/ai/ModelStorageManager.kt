@@ -58,7 +58,9 @@ class ModelStorageManager(private val directory: File) {
             recorded.optString("model_id") != spec.id
         ) return null
         if (!hasGgufMagic(target)) return null
-        return InstalledModel(spec, target, spec.sha256)
+        val candidate = InstalledModel(spec, target, spec.sha256)
+        if (!verifyHash(candidate)) return null
+        return candidate
     }
 
     fun import(source: InputStream, spec: ApprovedModel = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT): InstalledModel {
@@ -95,7 +97,7 @@ class ModelStorageManager(private val directory: File) {
                 "The selected model size does not match the approved ${spec.sizeBytes} bytes"
             }
             require(header.contentEquals(GGUF_MAGIC)) { "The selected file is not a GGUF model" }
-            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val actual = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
             require(actual == spec.sha256) { "The selected model failed SHA-256 verification" }
             Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING)
@@ -125,7 +127,8 @@ class ModelStorageManager(private val directory: File) {
                 digest.update(buffer, 0, read)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) } == installed.spec.sha256
+        val actual = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        return actual == installed.spec.sha256
     }
 
     fun isManaged(file: File): Boolean = try {

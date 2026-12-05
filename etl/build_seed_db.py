@@ -4,6 +4,7 @@
 """Deterministic Phase 1 seed generator and SQLite schema verifier for Sovereign MemoirForge."""
 
 from pathlib import Path
+import os
 import shutil
 import sqlite3
 
@@ -172,7 +173,11 @@ def main() -> None:
     build_lexical_seed(lexical_db)
     bundled_db = ROOT / "android" / "app" / "src" / "main" / "assets" / "lexical_seed.db"
     bundled_db.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(lexical_db, bundled_db)
+    staging_db = bundled_db.with_name(bundled_db.name + ".tmp")
+    shutil.copyfile(lexical_db, staging_db)
+    with staging_db.open("r+b") as staged:
+        os.fsync(staged.fileno())
+    os.replace(staging_db, bundled_db)
     verify_memoir_schema(memoir_test_db)
     memoir_test_db.unlink()
     print(f"OK: built and bundled {lexical_db} ({lexical_db.stat().st_size} bytes); all FTS5 tables verified")

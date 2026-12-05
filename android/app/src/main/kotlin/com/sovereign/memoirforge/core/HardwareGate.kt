@@ -6,20 +6,17 @@ package com.sovereign.memoirforge.core
 enum class HardwareTier(
     val maxModelBytes: Long,
     val contextTokens: Int,
-    val cpuThreads: Int,
-    val allowConcurrentSttAndLlm: Boolean
+    val cpuThreads: Int
 ) {
     TIER_4GB_COMPACT(
         maxModelBytes = 1_100_000_000L,
         contextTokens = 2048,
-        cpuThreads = 2,
-        allowConcurrentSttAndLlm = false
+        cpuThreads = 2
     ),
     TIER_8GB_STANDARD(
         maxModelBytes = 2_400_000_000L,
         contextTokens = 4096,
-        cpuThreads = 4,
-        allowConcurrentSttAndLlm = true
+        cpuThreads = 4
     )
 }
 

@@ -1,37 +1,23 @@
 {
   "schema_version": 1,
   "app_id": "com.sovereign.memoirforge",
+  "launcher_icon": "drawable/ic_orb.xml",
   "orb_states": {
     "IDLE": {
-      "visual_asset": "orb_idle.webp",
-      "procedural_fallback": "breathing_amber_ring",
-      "sfx_asset": null
+      "procedural_fallback": "breathing_amber_ring"
     },
     "LISTENING": {
-      "visual_asset": "orb_listening.webp",
-      "procedural_fallback": "reactive_waveform_cyan",
-      "sfx_asset": "sfx_orb_listen_start.ogg"
+      "procedural_fallback": "reactive_waveform_cyan"
     },
     "EVALUATING": {
-      "visual_asset": "orb_evaluating.webp",
-      "procedural_fallback": "rotating_constellation_gold",
-      "sfx_asset": null
+      "procedural_fallback": "rotating_constellation_gold"
     },
     "SPEAKING": {
-      "visual_asset": "orb_speaking.webp",
-      "procedural_fallback": "pulsing_ember_core",
-      "sfx_asset": "sfx_orb_probe_chime.ogg"
+      "procedural_fallback": "pulsing_ember_core"
     },
     "DISTILL": {
-      "visual_asset": "orb_distill.webp",
-      "procedural_fallback": "converging_ink_rings",
-      "sfx_asset": "sfx_scene_saved.ogg"
+      "procedural_fallback": "converging_ink_rings"
     }
   },
-  "persona_icons": {
-    "PORCH": "ic_preset_porch.xml",
-    "INVESTIGATIVE": "ic_preset_investigative.xml",
-    "SENSORY": "ic_preset_sensory.xml",
-    "CHRONOLOGICAL": "ic_preset_chronological.xml"
-  }
+  "persona_icons": {}
 }

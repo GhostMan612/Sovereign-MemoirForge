@@ -4,9 +4,9 @@
     "manufacturer":  "motorola",
     "android":  "16",
     "sdk":  "36",
-    "capturedFrom":  "12-04 23:53:31.000",
+    "capturedFrom":  "12-05 00:45:49.000",
     "processIds":  [
-                       "10410"
+                       "14126"
                    ],
     "fatalCrashes":  0,
     "crashBufferLines":  0,
@@ -18,6 +18,6 @@
                         "manuscript.png",
                         "settings.png"
                     ],
-    "apkSha256":  "1f4cb3e1c7b27a038e6228025e338ead85a21c0f82f42fbd1c69cd8ceb168f75",
-    "apkBytes":  19542119
+    "apkSha256":  "202d35c5441f09104e093dd5834436c9917d872cb690f43401bf0b3ee22b1209",
+    "apkBytes":  19433252
 }

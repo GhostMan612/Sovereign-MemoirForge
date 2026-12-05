@@ -17,7 +17,7 @@ Sovereign MemoirForge is an offline-first, hands-free autobiographical interview
 3. **Buffered Persona Edits & Static KV-Prefix Cache:**
    - `filesDir/persona/` holds `soul.md`, `intent.md`, and `memory.md`.
    - Settings editors buffer changes behind an explicit **Apply** action; applying re-encodes the static KV prefix without unloading the GGUF model (matching LexiForge PR #6 behavior).
-   - Exact tokenizer budget trimming guarantees persona + FTS5 recall + recent turns never exceed the 2048-token ceiling.
+   - Exact tokenizer budget trimming guarantees persona + FTS5 recall + the current turn never exceed the 2048-token ceiling.
 4. **Constrained JSON Interviewer Contract:**
    - The local GGUF model outputs strictly structured JSON matching `manifests/interviewer_actions_schema.json` (`LISTEN_MORE`, `PROBE`, `ECHO_BACK`, `LOG_METADATA`, `FLAG_CONTRADICTION`).
    - Deterministic Kotlin heuristics run *before* LLM evaluation to detect vague anchors (`"that guy"`, `"back then"`, `"some place"`) and `entity_mentions` year/age conflicts.
@@ -45,6 +45,6 @@ When distilling a session into a `scenes` draft (or editing manually):
 - **Phase 0 (Complete):** Blueprint, schemas, JSON manifests, persona templates, seed ETL, and Kotlin contracts.
 - **Phase 1 (`WO-001`):** Seed-first `lexical_seed.db` + `memoir.db` repositories, persona prefix manager, and push-to-talk/text vertical slice with automated JVM tests.
 - **Phase 2 (`WO-002`):** Early physical compile & smoke gate on Moto G (2025) + Voice Orb VAD/STT/TTS barge-in loop and `.m4a` audio vault capture.
-- **Phase 3 (`WO-003`):** Native GGUF `llama.cpp` JNI integration, static KV-prefix benchmarks on Moto G (2025), and full lexical pack import.
-- **Phase 4 (`WO-004`):** Entity/timeline graph UI, contradiction & `open_loops` radar, Pseudonym Vault Markdown/EPUB export, and UX restraint pass.
-- **Phase 5 (`WO-005`):** Hostile read-only audit, CI gate verification, and green-light remediation.
+- **Phase 3 (`WO-003`, Complete):** Native GGUF `llama.cpp` JNI integration, static KV-prefix benchmarks on Moto G (2025), and full lexical pack import.
+- **Phase 4 (`WO-004`, Complete):** Entity/timeline graph UI, contradiction & `open_loops` radar, Pseudonym Vault Markdown export, and UX restraint pass.
+- **Phase 5 (`WO-005`, Complete):** Hostile read-only audit (WO-005A), CI gate, and green-light remediation (WO-005B).

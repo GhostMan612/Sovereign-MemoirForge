@@ -24,6 +24,9 @@ constexpr int MAX_THREADS = 2;
 constexpr int MAX_BATCH = 128;
 constexpr long long MAX_MODEL_BYTES = 1100000000LL;
 constexpr long long MAX_GENERATION_MS = 60000;
+#ifndef MEMOIRFORGE_NATIVE_LOGS
+#define MEMOIRFORGE_NATIVE_LOGS 0
+#endif
 std::mutex mutex;
 std::atomic<unsigned long long> epoch{0};
 std::atomic<unsigned long long> operation_epoch{0};
@@ -38,6 +41,7 @@ struct Engine {
     std::string prefix;
     int prefix_tokens = 0;
     int context_tokens = 0;
+    int threads = 0;
 };
 Engine engine;
 
@@ -77,8 +81,11 @@ jbyteArray failure(JNIEnv * env, const std::exception & exception) {
 }
 
 bool aborted(void *) { return epoch.load() != operation_epoch.load(); }
+void ensure_active(unsigned long long expected) {
+    if (epoch.load() != expected) throw std::runtime_error("GGUF_CANCELLED");
+}
 bool load_progress(float, void * expected) {
-    return epoch.load() == *static_cast<unsigned long long *>(expected);
+    return epoch.load() == *static_cast<const unsigned long long *>(expected);
 }
 
 long long peak_rss_kib() {
@@ -96,13 +103,21 @@ long long peak_rss_kib() {
 }
 
 void native_log(ggml_log_level level, const char * text, void *) {
+#if MEMOIRFORGE_NATIVE_LOGS
     if (level < GGML_LOG_LEVEL_INFO) return;
     int priority = level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR :
         level == GGML_LOG_LEVEL_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
     __android_log_print(priority, "MemoirForgeLlamaNative", "%s", text);
+#else
+    (void) level;
+    (void) text;
+#endif
 }
 
 void capture_stderr() {
+#if !MEMOIRFORGE_NATIVE_LOGS
+    return;
+#endif
     static std::once_flag once;
     std::call_once(once, [] {
         int descriptors[2] = {-1, -1};
@@ -207,13 +222,16 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_load(
     JNIEnv * env, jclass, jbyteArray path_bytes, jint context, jint threads) {
     std::lock_guard<std::mutex> lock(mutex);
     try {
+        auto op_epoch = epoch.load();
+        operation_epoch.store(op_epoch);
         if (context < 256 || context > MAX_CONTEXT || threads < 1 || threads > MAX_THREADS)
             throw std::runtime_error("GGUF_INVALID_COMPACT_CONFIG");
         auto path = bytes(env, path_bytes);
+        ensure_active(op_epoch);
         std::ifstream file(path, std::ios::binary | std::ios::ate);
         const auto size = file ? static_cast<long long>(file.tellg()) : -1LL;
         if (size <= 0 || size > MAX_MODEL_BYTES) throw std::runtime_error("GGUF_INVALID_MODEL_SIZE");
-        if (engine.model && engine.path == path && engine.context_tokens == context) {
+        if (engine.model && engine.path == path && engine.context_tokens == context && engine.threads == threads) {
             return result(env, "{\"load_ms\":0,\"model_load_count\":" + std::to_string(load_count) +
                 ",\"rss_kib\":" + std::to_string(peak_rss_kib()) + "}");
         }
@@ -225,15 +243,20 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_load(
             backend_ready = true;
         }
         const auto start = Clock::now();
-        auto expected_epoch = epoch.load();
-        operation_epoch.store(expected_epoch);
+        ensure_active(op_epoch);
         auto params = llama_model_default_params();
         params.n_gpu_layers = 0;
         params.load_mode = LLAMA_LOAD_MODE_MMAP;
         params.progress_callback = load_progress;
-        params.progress_callback_user_data = &expected_epoch;
+        params.progress_callback_user_data = &op_epoch;
         auto model = llama_model_load_from_file(path.c_str(), params);
         if (!model) throw std::runtime_error("GGUF_LOAD_FAILED_OR_CANCELLED");
+        try {
+            ensure_active(op_epoch);
+        } catch (...) {
+            llama_model_free(model);
+            throw;
+        }
         auto ctx_params = llama_context_default_params();
         ctx_params.n_ctx = static_cast<uint32_t>(context);
         ctx_params.n_batch = MAX_BATCH;
@@ -251,10 +274,13 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_load(
         engine.vocab = llama_model_get_vocab(model);
         engine.path = path;
         engine.context_tokens = context;
+        engine.threads = threads;
         ++load_count;
         const auto ms = elapsed_ms(start);
+#if MEMOIRFORGE_NATIVE_LOGS
         __android_log_print(ANDROID_LOG_INFO, "MemoirForgeLlama",
             "load_ms=%lld model_load_count=%llu n_ctx=%d threads=%d gpu_layers=0", ms, load_count, context, threads);
+#endif
         return result(env, "{\"load_ms\":" + std::to_string(ms) +
             ",\"model_load_count\":" + std::to_string(load_count) +
             ",\"rss_kib\":" + std::to_string(peak_rss_kib()) + "}");
@@ -275,14 +301,17 @@ extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclass, jbyteArray prefix_bytes) {
     std::lock_guard<std::mutex> lock(mutex);
     try {
+        const auto op_epoch = epoch.load();
+        operation_epoch.store(op_epoch);
         const auto prefix = bytes(env, prefix_bytes);
+        ensure_active(op_epoch);
         const bool cached = prefix == engine.prefix && prefix_valid();
         long long ms = 0;
         if (!cached) {
             const auto tokens = tokenize(prefix, true, true);
+            ensure_active(op_epoch);
             if (tokens.empty() || static_cast<int>(tokens.size()) >= engine.context_tokens)
                 throw std::runtime_error("GGUF_PREFIX_TOO_LARGE");
-            operation_epoch.store(epoch.load());
             clear_all();
             const auto start = Clock::now();
             decode(tokens.data(), static_cast<int>(tokens.size()), 0);
@@ -290,9 +319,11 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclas
             engine.prefix = prefix;
             engine.prefix_tokens = static_cast<int>(tokens.size());
         }
+#if MEMOIRFORGE_NATIVE_LOGS
         __android_log_print(ANDROID_LOG_INFO, "MemoirForgeLlama",
             "prefix_ms=%lld prefix_tokens=%d cache_hit=%d model_load_count=%llu",
             ms, engine.prefix_tokens, cached ? 1 : 0, load_count);
+#endif
         return result(env, "{\"prefix_ms\":" + std::to_string(ms) +
             ",\"prefix_tokens\":" + std::to_string(engine.prefix_tokens) +
             ",\"cache_hit\":" + (cached ? "true" : "false") +
@@ -301,25 +332,22 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_encodePrefix(JNIEnv * env, jclas
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_sovereign_memoirforge_ai_NativeMethods_clearSuffixKeepPrefix(JNIEnv * env, jclass) {
-    std::lock_guard<std::mutex> lock(mutex);
-    try { trim_suffix(); return result(env, "{}"); }
-    catch (const std::exception & error) { return failure(env, error); }
-}
-
-extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
     JNIEnv * env, jclass, jbyteArray suffix_bytes, jbyteArray grammar_bytes, jint maximum) {
     std::lock_guard<std::mutex> lock(mutex);
     llama_sampler * sampler = nullptr;
     try {
+        const auto op_epoch = epoch.load();
+        operation_epoch.store(op_epoch);
         if (maximum < 1 || maximum > 512) throw std::runtime_error("GGUF_INVALID_OUTPUT_BUDGET");
         const auto suffix = tokenize(bytes(env, suffix_bytes), false, true);
+        ensure_active(op_epoch);
         const auto grammar = bytes(env, grammar_bytes);
+        ensure_active(op_epoch);
         if (suffix.empty() || engine.prefix_tokens + static_cast<int>(suffix.size()) + maximum > engine.context_tokens)
             throw std::runtime_error("GGUF_CONTEXT_OVERFLOW");
         trim_suffix();
-        operation_epoch.store(epoch.load());
+        ensure_active(op_epoch);
         auto grammar_sampler = llama_sampler_init_grammar(engine.vocab, grammar.c_str(), "root");
         if (!grammar_sampler) throw std::runtime_error("GGUF_GRAMMAR_FAILED");
         sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -328,6 +356,7 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
         llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
         llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(42));
+        ensure_active(op_epoch);
         const auto prefill = Clock::now();
         decode(suffix.data(), static_cast<int>(suffix.size()), engine.prefix_tokens);
         const auto suffix_ms = elapsed_ms(prefill);
@@ -356,9 +385,11 @@ Java_com_sovereign_memoirforge_ai_NativeMethods_generateConstrained(
              << ",\"generated_tokens\":" << generated << ",\"tokens_per_second\":" << rate
              << ",\"prefix_tokens\":" << engine.prefix_tokens << ",\"suffix_tokens\":" << suffix.size()
              << ",\"peak_rss_kib\":" << peak_rss_kib() << ",\"model_load_count\":" << load_count << "}";
+#if MEMOIRFORGE_NATIVE_LOGS
         __android_log_print(ANDROID_LOG_INFO, "MemoirForgeLlama",
             "prefix_ms=0 suffix_ms=%lld first_token_ms=%lld generated=%d generation_ms=%lld tok_s=%.3f peak_rss_kib=%lld model_load_count=%llu",
             suffix_ms, first_token_ms, generated, generation_ms, rate, peak_rss_kib(), load_count);
+#endif
         return result(env, json.str());
     } catch (const std::exception & error) {
         if (sampler) llama_sampler_free(sampler);

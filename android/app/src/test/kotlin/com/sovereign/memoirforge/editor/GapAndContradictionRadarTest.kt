@@ -68,6 +68,16 @@ class GapAndContradictionRadarTest {
         assertTrue(conflicts.single().explanation.contains("1975"))
     }
 
+    @Test fun impliedBirthYearsWithinOneYearDoNotConflict() {
+        val person = vault.memoir.upsertEntity(EntityType.PERSON, "Joe")
+        val first = utterance("Joe turned twenty in 1990.")
+        val birthdayBoundary = utterance("Joe turned thirty in 2001.")
+        vault.memoir.addMention(person, first, 1990, 20)
+        vault.memoir.addMention(person, birthdayBoundary, 2001, 30)
+
+        assertTrue(GapRadarBuilder.build(vault.memoir.snapshot()).conflicts.isEmpty())
+    }
+
     @Test fun repeatedPlaceYearsAreVisitsNotContradictions() {
         val place = vault.memoir.upsertEntity(EntityType.PLACE, "Garage")
         val first = utterance("The garage mattered in 1980.")

@@ -110,6 +110,20 @@ class MemoirExporterTest {
         assertTrue(markdown.contains("Pseudonyms:") == false)
     }
 
+    @Test fun multiwordTitleCaseDuplicatePrecedenceAndPunctuationNamesAreHandled() {
+        vault.memoir.upsertEntity(EntityType.PLACE, "John", "Johntown")
+        vault.memoir.upsertEntity(EntityType.PERSON, "John", "Jack")
+        vault.memoir.upsertEntity(EntityType.PERSON, "Mary Ann", "marianne")
+        vault.memoir.upsertEntity(EntityType.PERSON, "C.J.", "CJ")
+        vault.memoir.upsertEntity(EntityType.PERSON, "O'Brien", "OB")
+
+        val substituted = PseudonymSubstitutor(vault.memoir.entities()).apply(
+            "Mary Ann waved at John. C.J. met O'Brien's ghost."
+        )
+
+        assertEquals("Marianne waved at Jack. CJ met OB's ghost.", substituted)
+    }
+
     @Test fun blankPseudonymsNeverReplaceRealNames() {
         vault.memoir.upsertEntity(EntityType.PERSON, "Mary", "")
         assertEquals("Mary stayed.", PseudonymSubstitutor(vault.memoir.entities()).apply("Mary stayed."))

@@ -17,7 +17,6 @@ interface NativeMemoirBridge {
     val available: Boolean
     fun load(path: String, context: Int, threads: Int): NativeLoadStats
     fun encodePrefix(prefix: String): NativePrefixStats
-    fun clearSuffixKeepPrefix()
     fun countTokens(prefix: String, suffix: String): Int
     fun generateConstrained(suffix: String, grammar: String, maxTokens: Int): NativeGeneration
     fun cancel()
@@ -35,7 +34,6 @@ class JniMemoirBridge : NativeMemoirBridge {
             NativePrefixStats(it.getLong("prefix_ms"), it.getInt("prefix_tokens"), it.getBoolean("cache_hit"),
                 it.getLong("model_load_count"))
         }
-    override fun clearSuffixKeepPrefix() { json(NativeMethods.clearSuffixKeepPrefix()) }
     override fun countTokens(prefix: String, suffix: String): Int =
         NativeMethods.countTokens(prefix.toByteArray(Charsets.UTF_8), suffix.toByteArray(Charsets.UTF_8))
     override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int): NativeGeneration =
@@ -58,7 +56,6 @@ internal object NativeMethods {
     fun ensureLoaded() = Unit
     @JvmStatic external fun load(path: ByteArray, context: Int, threads: Int): ByteArray
     @JvmStatic external fun encodePrefix(prefix: ByteArray): ByteArray
-    @JvmStatic external fun clearSuffixKeepPrefix(): ByteArray
     @JvmStatic external fun countTokens(prefix: ByteArray, suffix: ByteArray): Int
     @JvmStatic external fun generateConstrained(suffix: ByteArray, grammar: ByteArray, maxTokens: Int): ByteArray
     @JvmStatic external fun cancel()

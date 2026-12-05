@@ -80,10 +80,48 @@ class ProjectContractTest {
         val cmake = File(repositoryRoot, "android/app/src/main/cpp/CMakeLists.txt").readText()
         assertTrue(cmake.contains("-Wl,-z,max-page-size=16384"))
         assertTrue(cmake.contains("-Wl,-z,common-page-size=16384"))
-        assertTrue(cmake.contains("v1.0.0-b12359-b1b770d"))
-        assertTrue(cmake.contains("LLAMA_LOAD_MODE") || cmake.contains("LLAMA_BUILD_TESTS"))
+        assertTrue(cmake.contains("b1b770d90d94cad9e9ea5b993bdbc383a522fb28"))
+        assertTrue(cmake.contains("MEMOIRFORGE_NATIVE_LOGS"))
         val gradle = File(repositoryRoot, "android/app/build.gradle.kts").readText()
         assertTrue(gradle.contains("ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"))
         assertTrue(gradle.contains("abiFilters += \"arm64-v8a\""))
+    }
+
+    @Test fun nativeCancellationEpochIsAdoptedBeforeSetup() {
+        val jni = File(repositoryRoot, "android/app/src/main/cpp/jni.cpp").readText()
+        val encode = jni.substringAfter("NativeMethods_encodePrefix")
+            .substringBefore("NativeMethods_generateConstrained")
+        val generate = jni.substringAfter("NativeMethods_generateConstrained")
+        val encodeStore = encode.indexOf("operation_epoch.store(op_epoch)")
+        assertTrue(encodeStore >= 0)
+        assertTrue(encodeStore < encode.indexOf("tokenize(prefix, true, true)"))
+        val generateStore = generate.indexOf("operation_epoch.store(op_epoch)")
+        assertTrue(generateStore >= 0)
+        assertTrue(generateStore < generate.indexOf("tokenize(bytes(env, suffix_bytes), false, true)"))
+        assertTrue(generateStore < generate.indexOf("llama_sampler_init_grammar"))
+    }
+
+    @Test fun assetManifestReferencesOnlyShippedAssets() {
+        val manifest = File(repositoryRoot, "manifests/assets_manifest.json").readText()
+        assertFalse(manifest.contains(".webp"))
+        assertFalse(manifest.contains(".ogg"))
+        assertTrue(manifest.contains("drawable/ic_orb.xml"))
+        assertTrue(File(repositoryRoot, "android/app/src/main/res/drawable/ic_orb.xml").isFile)
+    }
+
+    @Test fun deepLinkValidationPrecedesAudioStopAndTrimMemoryUnloads() {
+        val activity = File(
+            repositoryRoot,
+            "android/app/src/main/kotlin/com/sovereign/memoirforge/MainActivity.kt"
+        ).readText()
+        val onNewIntent = activity.substringAfter("override fun onNewIntent")
+        assertTrue(onNewIntent.indexOf("DeepLinkDestination.fromUri") < onNewIntent.indexOf("model.stopAudio()"))
+        val application = File(
+            repositoryRoot,
+            "android/app/src/main/kotlin/com/sovereign/memoirforge/MemoirApplication.kt"
+        ).readText()
+        assertTrue(application.contains("override fun onTrimMemory"))
+        assertTrue(application.contains("MemoryPressurePolicy.shouldUnloadEngine"))
+        assertTrue(application.contains("unloadEngine()"))
     }
 }

@@ -21,7 +21,7 @@ class ModelStorageManagerTest {
     )
 
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private fun sample() = "GGUF".toByteArray() + ByteArray(996) { (it % 251).toByte() }
 
@@ -66,6 +66,20 @@ class ModelStorageManagerTest {
             manager.import(ByteArrayInputStream(oversized), spec(valid))
         }.isFailure)
         assertFalse(File(directory, "test.gguf").exists())
+    }
+
+    @Test fun tamperedSameSizeModelIsRejectedByInstalledHashVerification() {
+        val directory = File(temporary.root, "models")
+        val manager = ModelStorageManager(directory)
+        val bytes = sample()
+        val installed = manager.import(ByteArrayInputStream(bytes), spec(bytes))
+        val tampered = bytes.copyOf()
+        tampered[100] = (tampered[100].toInt() xor 0xFF).toByte()
+        installed.file.writeBytes(tampered)
+        assertEquals(bytes.size.toLong(), installed.file.length())
+        assertEquals("GGUF", String(tampered.copyOfRange(0, 4), Charsets.US_ASCII))
+        assertNull(manager.installed(spec(bytes)))
+        assertFalse(manager.verifyHash(installed))
     }
 
     @Test fun installedRequiresSidecarAndManagedPathIsCanonical() {

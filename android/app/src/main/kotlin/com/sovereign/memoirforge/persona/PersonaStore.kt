@@ -75,7 +75,7 @@ class PersonaStore(private val directory: File, defaults: (PersonaFile) -> Strin
             digest.update(ByteBuffer.allocate(4).putInt(bytes.size).array())
             digest.update(bytes)
         }
-        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val hash = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         return PersonaPrefix(content.getValue(PersonaFile.SOUL), content.getValue(PersonaFile.INTENT),
             content.getValue(PersonaFile.MEMORY), hash)
     }

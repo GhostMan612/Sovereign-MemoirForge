@@ -12,7 +12,7 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size
 include(FetchContent)
 FetchContent_Declare(llama_cpp
     GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG v1.0.0-b12359-b1b770d
+    GIT_TAG b1b770d90d94cad9e9ea5b993bdbc383a522fb28
     GIT_SHALLOW TRUE
 )
 
@@ -31,6 +31,7 @@ set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(llama_cpp)
 
 add_library(memoirforge_llama SHARED jni.cpp)
+target_compile_definitions(memoirforge_llama PRIVATE "MEMOIRFORGE_NATIVE_LOGS=$<IF:$<CONFIG:Debug>,1,0>")
 target_include_directories(memoirforge_llama PRIVATE
     ${llama_cpp_SOURCE_DIR}/include
     ${llama_cpp_SOURCE_DIR}/ggml/include

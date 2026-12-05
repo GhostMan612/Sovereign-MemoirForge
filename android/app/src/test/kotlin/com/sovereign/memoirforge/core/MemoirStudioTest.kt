@@ -28,6 +28,14 @@ class MemoirStudioTest {
     }
     @After fun tearDown() { vault.close() }
 
+    @Test fun unloadEngineReleasesTheResidentEngineForMemoryPressure() = runTest {
+        studio.initialize()
+        assertNotNull(engine.prefixHash)
+        studio.unloadEngine()
+        assertNull(engine.prefixHash)
+        assertFalse(studio.state.value.engine.modelLoaded)
+    }
+
     @Test fun textVerticalSliceWritesRealSessionTurnReplyAndLoop() = runTest {
         studio.initialize()
         studio.newSession("The old garage")
