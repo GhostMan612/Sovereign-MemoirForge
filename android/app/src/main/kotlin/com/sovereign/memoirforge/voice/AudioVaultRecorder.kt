@@ -1,0 +1,137 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge.voice
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import java.io.File
+
+data class AudioClip(val sessionId: Long, val audioPath: String, val startMs: Long, val endMs: Long)
+
+interface VoiceRecorder {
+    fun start(sessionId: Long)
+    fun finish(): AudioClip
+    fun abort()
+    fun amplitude(): Int
+}
+
+interface RecorderBackend {
+    fun start(file: File)
+    fun stop()
+    fun release()
+    fun amplitude(): Int
+}
+
+object AudioVaultPolicy {
+    const val MIN_FREE_BYTES = 64L * 1024 * 1024
+    fun clipFile(filesDirectory: File, sessionId: Long, timestampMs: Long): File {
+        require(sessionId > 0 && timestampMs >= 0)
+        return File(filesDirectory, "memoir_vault/audio/session_${sessionId}_${timestampMs}.m4a")
+    }
+    fun requireStorage(freeBytes: Long) {
+        check(freeBytes >= MIN_FREE_BYTES) { "At least 64 MiB of free private storage is required for recording." }
+    }
+}
+
+class AudioVaultRecorder(
+    private val filesDirectory: File,
+    private val backendFactory: () -> RecorderBackend,
+    private val freeBytes: () -> Long = { filesDirectory.usableSpace },
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val elapsedClock: () -> Long = System::nanoTime
+) : VoiceRecorder {
+    constructor(context: Context) : this(
+        context.filesDir, { AndroidRecorderBackend(context.applicationContext) },
+        elapsedClock = { SystemClock.elapsedRealtime() * 1_000_000 }
+    )
+
+    private var backend: RecorderBackend? = null
+    private var file: File? = null
+    private var sessionId = 0L
+    private var startedNs = 0L
+
+    @Synchronized
+    override fun start(sessionId: Long) {
+        check(backend == null) { "A recording is already active." }
+        AudioVaultPolicy.requireStorage(freeBytes())
+        val target = AudioVaultPolicy.clipFile(filesDirectory, sessionId, wallClock())
+        check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs()) { "Cannot create the audio vault." }
+        check(target.createNewFile()) { "An audio clip with this timestamp already exists." }
+        file = target
+        this.sessionId = sessionId
+        try {
+            val recorder = backendFactory()
+            backend = recorder
+            startedNs = elapsedClock()
+            recorder.start(target)
+        } catch (failure: Exception) {
+            abort()
+            throw failure
+        }
+    }
+
+    @Synchronized
+    override fun finish(): AudioClip {
+        val current = checkNotNull(backend) { "No recording is active." }
+        val target = checkNotNull(file)
+        try {
+            current.stop()
+            val duration = ((elapsedClock() - startedNs) / 1_000_000).coerceAtLeast(0)
+            check(target.length() > 0 && duration > 0) { "The recording was empty; the partial clip was removed." }
+            val clip = AudioClip(sessionId, target.canonicalPath, 0, duration)
+            runCatching { current.release() }
+            backend = null
+            file = null
+            return clip
+        } catch (failure: Exception) {
+            abort()
+            throw failure
+        }
+    }
+
+    @Synchronized
+    override fun abort() {
+        val current = backend
+        backend = null
+        if (current != null) {
+            runCatching { current.stop() }
+            runCatching { current.release() }
+        }
+        file?.let { check(it.delete() || !it.exists()) { "Cannot remove the partial audio clip." } }
+        file = null
+    }
+
+    @Synchronized
+    override fun amplitude(): Int = backend?.amplitude() ?: 0
+}
+
+private class AndroidRecorderBackend(private val context: Context) : RecorderBackend {
+    private var recorder: MediaRecorder? = null
+
+    override fun start(file: File) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            throw SecurityException("Microphone permission is unavailable.")
+        @Suppress("DEPRECATION")
+        val current = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+        recorder = current
+        current.setAudioSource(MediaRecorder.AudioSource.MIC)
+        current.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        current.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        current.setAudioSamplingRate(16_000)
+        current.setAudioChannels(1)
+        current.setAudioEncodingBitRate(32_000)
+        current.setOutputFile(file.absolutePath)
+        current.prepare()
+        current.start()
+    }
+
+    override fun stop() { recorder?.stop() }
+    override fun release() { recorder?.release(); recorder = null }
+    override fun amplitude(): Int = recorder?.maxAmplitude ?: 0
+}

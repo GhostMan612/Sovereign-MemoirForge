@@ -3,3 +3,4 @@ android/gradlew text eol=lf
 *.bat text eol=crlf
 *.db binary
 *.jar binary
+docs/qa/wo-002/logcat*.txt -whitespace

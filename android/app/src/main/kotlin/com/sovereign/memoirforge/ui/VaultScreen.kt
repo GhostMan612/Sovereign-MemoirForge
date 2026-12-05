@@ -21,7 +21,9 @@ fun VaultScreen(
     state: StudioState,
     onEntity: (EntityType, String, String) -> Unit,
     onScene: (Long, String, String) -> Unit,
-    onResolve: (Long, Long) -> Unit
+    onResolve: (Long, Long) -> Unit,
+    playingPath: String? = null,
+    onPlay: (String) -> Unit = {}
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var pseudonym by rememberSaveable { mutableStateOf("") }
@@ -39,8 +41,15 @@ fun VaultScreen(
             item(key = "session-${session.id}") {
                 Text("${session.title} · ${session.status}", style = MaterialTheme.typography.titleMedium)
             }
-            items(state.vault.utterances.filter { it.sessionId == session.id }, key = { "turn-${it.id}" }) {
-                Text("#${it.id} · ${it.speaker} · ${it.confidence}\n${it.verbatimText}")
+            items(state.vault.utterances.filter { it.sessionId == session.id }, key = { "turn-${it.id}" }) { utterance ->
+                Column {
+                    Text("#${utterance.id} · ${utterance.speaker} · ${utterance.confidence}\n${utterance.verbatimText}")
+                    utterance.audioPath?.let { path ->
+                        TextButton(onClick = { onPlay(path) }) {
+                            Text(if (playingPath == path) "Stop original audio" else "Play original audio · ${utterance.endMs - utterance.startMs} ms")
+                        }
+                    }
+                }
             }
         }
         item { Text("Chapters & scenes", style = MaterialTheme.typography.titleLarge) }

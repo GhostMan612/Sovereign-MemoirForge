@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.OrbTransitionTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:51" hostname="SOVEREIGNMANTLE" time="0.033">
+  <properties/>
+  <testcase name="transitionMatchesSequentialContract[IDLE -&gt; IDLE]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.013"/>
+  <testcase name="transitionMatchesSequentialContract[IDLE -&gt; LISTENING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[IDLE -&gt; EVALUATING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[IDLE -&gt; SPEAKING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[IDLE -&gt; DISTILL]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[LISTENING -&gt; IDLE]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[LISTENING -&gt; LISTENING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[LISTENING -&gt; EVALUATING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[LISTENING -&gt; SPEAKING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[LISTENING -&gt; DISTILL]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[EVALUATING -&gt; IDLE]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[EVALUATING -&gt; LISTENING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[EVALUATING -&gt; EVALUATING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[EVALUATING -&gt; SPEAKING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[EVALUATING -&gt; DISTILL]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.002"/>
+  <testcase name="transitionMatchesSequentialContract[SPEAKING -&gt; IDLE]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[SPEAKING -&gt; LISTENING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[SPEAKING -&gt; EVALUATING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[SPEAKING -&gt; SPEAKING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[SPEAKING -&gt; DISTILL]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[DISTILL -&gt; IDLE]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[DISTILL -&gt; LISTENING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[DISTILL -&gt; EVALUATING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <testcase name="transitionMatchesSequentialContract[DISTILL -&gt; SPEAKING]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.001"/>
+  <testcase name="transitionMatchesSequentialContract[DISTILL -&gt; DISTILL]" classname="com.sovereign.memoirforge.voice.OrbTransitionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

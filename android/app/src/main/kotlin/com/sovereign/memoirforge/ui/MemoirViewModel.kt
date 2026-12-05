@@ -3,36 +3,80 @@
 
 package com.sovereign.memoirforge.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sovereign.memoirforge.MemoirApplication
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.core.StudioState
-import kotlinx.coroutines.Dispatchers
+import com.sovereign.memoirforge.voice.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.*
 
 class MemoirViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(StudioState())
     val state = _state.asStateFlow()
-    private data class Command(val onSuccess: () -> Unit, val action: suspend MemoirStudio.() -> Unit)
+    private val _voice = MutableStateFlow(VoiceOrbState())
+    val voice = _voice.asStateFlow()
+    private val _playingPath = MutableStateFlow<String?>(null)
+    val playingPath = _playingPath.asStateFlow()
+    private data class Command(val action: suspend MemoirStudio.() -> Unit)
     private val commands = Channel<Command>(Channel.UNLIMITED)
+    private var foreground = false
+    private var controller: VoiceOrbController? = null
+    private var player: AudioVaultPlayer? = null
+    private var tts: AndroidVoiceTtsEngine? = null
+    private var stt: AndroidVoiceSttEngine? = null
+    var voiceAvailable = false
+        private set
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             try {
-                val opened = (application as MemoirApplication).openStudio()
-                opened.initialize()
-                launch { opened.state.collect { _state.value = it } }
-                for (command in commands) {
-                    command.action.invoke(opened)
-                    if (opened.state.value.error == null) withContext(Dispatchers.Main) { command.onSuccess() }
+                val studio = withContext(Dispatchers.IO) {
+                    (application as MemoirApplication).openStudio().also { it.initialize() }
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                val playback = AudioVaultPlayer(application)
+                player = playback
+                val input = AndroidVoiceSttEngine(application, viewModelScope)
+                stt = input
+                voiceAvailable = input.available
+                val output = AndroidVoiceTtsEngine(application)
+                tts = output
+                val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
+                    output, StudioVoiceTurnStore(studio),
+                    permissionGranted = {
+                        ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                    },
+                    stopPlayback = playback::stop,
+                    onset = AndroidVoiceOnsetMonitor(application, viewModelScope))
+                controller = voiceController
+                output.onError = voiceController::fail
+                studio.state.value.activeSessionId?.let { session ->
+                    val recovered = withContext(Dispatchers.IO) {
+                        AudioVaultRecovery.findPending(application.filesDir, session,
+                            studio.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
+                    }
+                    recovered?.let(voiceController::restorePendingClip)
+                }
+                if (foreground) voiceController.onForeground()
+                launch { voiceController.state.collect { _voice.value = it } }
+                launch { playback.playingPath.collect { _playingPath.value = it } }
+                launch {
+                    combine(studio.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
+                        .collect { _state.value = it }
+                }
+                for (command in commands) {
+                    if (voiceController.state.value.orb == OrbState.IDLE) {
+                        withContext(Dispatchers.IO) { command.action.invoke(studio) }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 _state.value = StudioState(loading = false, error = failure.message ?: "Cannot open the private vault")
@@ -40,9 +84,32 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun run(onSuccess: () -> Unit = {}, action: suspend MemoirStudio.() -> Unit) {
-        commands.trySend(Command(onSuccess, action))
+    fun run(action: suspend MemoirStudio.() -> Unit) { commands.trySend(Command(action)) }
+    fun onForeground() { foreground = true; controller?.onForeground() }
+    fun onStop() { foreground = false; controller?.onStop(); player?.stop() }
+    fun startVoice(handsFree: Boolean = false) { controller?.start(handsFree) }
+    fun finishTurn() { controller?.finishTurn() }
+    fun bargeIn() { controller?.bargeIn() }
+    fun stopAudio() { controller?.stopNow(); player?.stop() }
+    fun handsFree(enabled: Boolean) { controller?.setHandsFree(enabled) }
+    fun submit(text: String, onSaved: () -> Unit) { controller?.submitText(text, onSaved) }
+    fun readback(mode: EchoMode) { controller?.readback(mode) }
+    fun retryTranscription() { controller?.retryTranscription() }
+    fun setupOfflineSpeech() {
+        val current = controller ?: return
+        if (current.state.value.orb == OrbState.IDLE) stt?.prepareOffline(current::notice)
+    }
+    fun distill() { controller?.distill() }
+    fun clearVoiceError() { controller?.clearError() }
+    fun playClip(path: String) {
+        controller?.stopNow()
+        if (_playingPath.value == path) player?.stop()
+        else player?.play(path) { controller?.fail(it) }
     }
 
-    override fun onCleared() { commands.close() }
+    override fun onCleared() {
+        onStop()
+        tts?.shutdown()
+        commands.close()
+    }
 }

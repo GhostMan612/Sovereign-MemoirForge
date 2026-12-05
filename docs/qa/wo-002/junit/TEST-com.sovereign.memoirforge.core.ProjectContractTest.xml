@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.core.ProjectContractTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:33" hostname="SOVEREIGNMANTLE" time="0.381">
+  <properties/>
+  <testcase name="allKotlinAndPythonSourcesCarrySovereignDnaAndNoNativeModelIsBundled" classname="com.sovereign.memoirforge.core.ProjectContractTest" time="0.176"/>
+  <testcase name="modernBackupRulesExcludeAllPrivateStorageAndDeviceTransfers" classname="com.sovereign.memoirforge.core.ProjectContractTest" time="0.164"/>
+  <testcase name="schemaParserPreservesWholeFtsTriggers" classname="com.sovereign.memoirforge.core.ProjectContractTest" time="0.003"/>
+  <testcase name="manifestDisablesBackupsAndHasOnlyLocalVoicePermissions" classname="com.sovereign.memoirforge.core.ProjectContractTest" time="0.037"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

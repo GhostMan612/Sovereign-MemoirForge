@@ -1,0 +1,283 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge.voice
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+interface VoiceTurnStore {
+    suspend fun ensureSession(): Long
+    suspend fun evaluate(text: String, clip: AudioClip?): String?
+    suspend fun readback(mode: EchoMode): String
+    suspend fun distill()
+}
+
+interface VoiceOnsetMonitor {
+    fun start(onVoice: () -> Unit)
+    fun stop()
+}
+
+object NoVoiceOnsetMonitor : VoiceOnsetMonitor {
+    override fun start(onVoice: () -> Unit) = Unit
+    override fun stop() = Unit
+}
+
+data class VoiceOrbState(
+    val orb: OrbState = OrbState.IDLE,
+    val handsFree: Boolean = false,
+    val recording: Boolean = false,
+    val partialTranscript: String = "",
+    val pendingClip: AudioClip? = null,
+    val status: String = "Ready. Voice clips stay on this device.",
+    val error: String? = null
+)
+
+class VoiceOrbController(
+    private val scope: CoroutineScope,
+    private val recorder: VoiceRecorder,
+    private val stt: VoiceSttEngine,
+    private val tts: VoiceTtsEngine,
+    private val store: VoiceTurnStore,
+    private val permissionGranted: () -> Boolean,
+    private val stopPlayback: () -> Unit = {},
+    private val onset: VoiceOnsetMonitor = NoVoiceOnsetMonitor,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+) {
+    private val machine = OrbStateMachine()
+    private val _state = MutableStateFlow(VoiceOrbState())
+    val state = _state.asStateFlow()
+    private var foreground = false
+    private var generation = 0L
+    private var task: Job? = null
+    private var finishRequested = false
+
+    fun onForeground() { foreground = true }
+    fun clearError() { _state.value = _state.value.copy(error = null) }
+    fun notice(message: String) { _state.value = _state.value.copy(status = message, error = null) }
+    fun restorePendingClip(clip: AudioClip) {
+        check(_state.value.orb == OrbState.IDLE && _state.value.pendingClip == null)
+        _state.value = _state.value.copy(pendingClip = clip,
+            status = "Recovered an untranscribed clip. Retry offline speech or type its transcript.")
+    }
+
+    fun start(handsFree: Boolean = _state.value.handsFree) {
+        if (_state.value.orb == OrbState.SPEAKING) {
+            bargeIn()
+            return
+        }
+        if (_state.value.orb != OrbState.IDLE) {
+            _state.value = _state.value.copy(error = "Finish the active turn before starting another.")
+            return
+        }
+        if (_state.value.pendingClip != null) {
+            _state.value = _state.value.copy(error = "Audio is kept. Type and save its transcript before recording again.")
+            return
+        }
+        _state.value = _state.value.copy(handsFree = handsFree)
+        launchOperation { token -> captureLoop(token) }
+    }
+
+    fun finishTurn() {
+        if (_state.value.orb == OrbState.LISTENING && _state.value.recording) finishRequested = true
+    }
+
+    fun setHandsFree(enabled: Boolean) {
+        if (!enabled) stopNow()
+        else if (_state.value.orb == OrbState.IDLE) start(true)
+        else _state.value = _state.value.copy(handsFree = true)
+    }
+
+    fun bargeIn() {
+        if (_state.value.orb != OrbState.SPEAKING) return
+        val repeat = _state.value.handsFree
+        invalidateResources()
+        machine.bargeIn()
+        publish()
+        _state.value = _state.value.copy(handsFree = repeat)
+        launchOperation { token -> captureLoop(token) }
+    }
+
+    fun submitText(text: String, onSaved: () -> Unit = {}) {
+        if (_state.value.orb != OrbState.IDLE) {
+            _state.value = _state.value.copy(error = "Stop the voice turn before submitting text.")
+            return
+        }
+        if (text.isBlank()) {
+            _state.value = _state.value.copy(error = "Type a memory or a transcript first.")
+            return
+        }
+        launchOperation { token ->
+            transition(OrbState.LISTENING)
+            transition(OrbState.EVALUATING)
+            val reply = store.evaluate(text, _state.value.pendingClip)
+            checkCurrent(token)
+            _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
+            onSaved()
+            respond(reply, token)
+        }
+    }
+
+    fun retryTranscription() {
+        if (_state.value.orb != OrbState.IDLE) return
+        val clip = _state.value.pendingClip ?: return
+        launchOperation { token ->
+            check(permissionGranted()) { "Microphone permission is unavailable. Text input remains available." }
+            transition(OrbState.LISTENING)
+            transcribeAndRespond(clip, token)
+        }
+    }
+
+    fun readback(mode: EchoMode) {
+        if (_state.value.orb != OrbState.IDLE) return
+        launchOperation { token ->
+            transition(OrbState.LISTENING)
+            transition(OrbState.EVALUATING)
+            val text = store.readback(mode)
+            checkCurrent(token)
+            respond(text, token)
+        }
+    }
+
+    fun distill() {
+        if (_state.value.orb != OrbState.IDLE) return
+        launchOperation { token ->
+            transition(OrbState.LISTENING)
+            transition(OrbState.EVALUATING)
+            transition(OrbState.SPEAKING)
+            transition(OrbState.DISTILL)
+            store.distill()
+            checkCurrent(token)
+            transition(OrbState.IDLE)
+            _state.value = _state.value.copy(status = "Source-linked scene saved.")
+        }
+    }
+
+    fun stopNow() {
+        invalidateResources()
+        machine.cancel()
+        _state.value = _state.value.copy(orb = OrbState.IDLE, recording = false, handsFree = false,
+            status = "Stopped. Completed clips and saved memories are kept.")
+    }
+
+    fun onStop() {
+        foreground = false
+        stopNow()
+    }
+
+    fun fail(message: String) {
+        stopNow()
+        _state.value = _state.value.copy(error = message)
+    }
+
+    private fun launchOperation(block: suspend (Long) -> Unit) {
+        if (!foreground) {
+            fail("Return to the foreground before starting audio.")
+            return
+        }
+        val previous = task
+        val token = ++generation
+        task = scope.launch {
+            try {
+                previous?.join()
+                checkCurrent(token)
+                stopPlayback()
+                _state.value = _state.value.copy(error = null)
+                block(token)
+            } catch (timeout: TimeoutCancellationException) {
+                if (generation == token) fail("Voice timed out. Any completed clip is kept; use text input.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (generation == token) fail(failure.message ?: "Voice stopped. Use text input.")
+            }
+        }
+    }
+
+    private suspend fun captureLoop(token: Long) {
+        do {
+            checkCurrent(token)
+            check(permissionGranted()) { "Microphone permission is unavailable. Text input remains available." }
+            val sessionId = store.ensureSession()
+            checkCurrent(token)
+            if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
+            check(machine.state.value == OrbState.LISTENING)
+            finishRequested = false
+            recorder.start(sessionId)
+            _state.value = _state.value.copy(recording = true, partialTranscript = "",
+                status = "Recording locally. Pause to send the turn.")
+            val pause = VoicePauseDetector(clock())
+            while (!finishRequested) {
+                delay(100)
+                checkCurrent(token)
+                when (pause.sample(recorder.amplitude(), clock())) {
+                    CaptureDecision.FINISH -> break
+                    CaptureDecision.NO_SPEECH -> error("No voice detected. The partial recording was removed; tap to try again.")
+                    CaptureDecision.CONTINUE -> Unit
+                }
+            }
+            val clip = recorder.finish()
+            _state.value = _state.value.copy(recording = false, pendingClip = clip,
+                status = "Transcribing the saved audio offline…")
+            transcribeAndRespond(clip, token)
+        } while (_state.value.handsFree && foreground && generation == token)
+    }
+
+    private suspend fun transcribeAndRespond(clip: AudioClip, token: Long) {
+        _state.value = _state.value.copy(status = "Transcribing the saved audio offline…")
+        val transcript = CompletableDeferred<String>()
+        stt.startListening(
+            onPartial = { if (generation == token) _state.value = _state.value.copy(partialTranscript = it) },
+            onFinal = { if (generation == token) transcript.complete(it) },
+            clip = clip,
+            onError = { if (generation == token) transcript.completeExceptionally(IllegalStateException(it)) }
+        )
+        val text = withTimeout(45_000) { transcript.await() }
+        stt.stopListening()
+        checkCurrent(token)
+        check(text.isNotBlank()) { "No transcript recognized. The audio is kept; type its transcript." }
+        transition(OrbState.EVALUATING)
+        val reply = store.evaluate(text, clip)
+        checkCurrent(token)
+        _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
+        respond(reply, token)
+    }
+
+    private suspend fun respond(reply: String?, token: Long) {
+        if (reply.isNullOrBlank()) {
+            transition(OrbState.LISTENING)
+            machine.cancel()
+            publish()
+            _state.value = _state.value.copy(status = "Saved. Keep going when ready.")
+            return
+        }
+        transition(OrbState.SPEAKING)
+        _state.value = _state.value.copy(status = "Speaking. Tap the orb to interrupt.")
+        val finished = CompletableDeferred<Unit>()
+        tts.speak(reply) { if (generation == token) finished.complete(Unit) }
+        if (_state.value.handsFree) onset.start { if (generation == token) bargeIn() }
+        withTimeout(180_000) { finished.await() }
+        onset.stop()
+        checkCurrent(token)
+        transition(OrbState.IDLE)
+        _state.value = _state.value.copy(status = "Saved. Ready for the next memory.")
+    }
+
+    private fun invalidateResources() {
+        generation++
+        task?.cancel()
+        runCatching { onset.stop() }
+        runCatching { tts.interruptImmediately() }
+        runCatching { stt.cancelImmediately() }
+        runCatching { recorder.abort() }
+        runCatching { stopPlayback() }
+    }
+
+    private fun checkCurrent(token: Long) {
+        if (!foreground || token != generation) throw CancellationException("Voice turn was stopped.")
+    }
+
+    private fun transition(next: OrbState) { machine.transition(next); publish() }
+    private fun publish() { _state.value = _state.value.copy(orb = machine.state.value) }
+}

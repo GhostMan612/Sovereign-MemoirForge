@@ -75,16 +75,28 @@ class MemoirStudio(
     suspend fun beginListening() = operation { transition(OrbState.LISTENING) }
     suspend fun cancelListening() = operation { machine.cancel() }
 
-    suspend fun submit(text: String) = operation {
+    suspend fun ensureRecordingSession() = operation {
+        if (_state.value.activeSessionId == null) {
+            val id = memoir.createSession("Untitled memory", _state.value.preset)
+            _state.value = _state.value.copy(activeSessionId = id)
+        }
+    }
+
+    suspend fun submit(text: String, clip: AudioClip? = null, voiceManaged: Boolean = false) = operation {
         require(text.isNotBlank()) { "Type or dictate a memory first" }
         check(text.length <= 16_384) { "Please split this memory into shorter turns" }
         check(machine.state.value in setOf(OrbState.IDLE, OrbState.LISTENING)) { "The orb is finishing another turn" }
         val sessionId = _state.value.activeSessionId ?: memoir.createSession(
             "Untitled memory", _state.value.preset
         ).also { _state.value = _state.value.copy(activeSessionId = it) }
-        if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
-        transition(OrbState.EVALUATING)
-        val utteranceId = memoir.appendUtterance(sessionId, text)
+        require(clip == null || clip.sessionId == sessionId) { "The audio clip belongs to a different session." }
+        if (!voiceManaged) {
+            if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
+            transition(OrbState.EVALUATING)
+        }
+        val utteranceId = memoir.appendUtterance(sessionId, text, audioPath = clip?.audioPath,
+            startMs = clip?.startMs ?: 0, endMs = clip?.endMs ?: 0,
+            confidence = if (clip == null) Confidence.VERIFIED else Confidence.FUZZY)
         val conflicts = memoir.recordKnownMentions(utteranceId, text)
         val recall = memoir.searchUtterances(text, utteranceId).map { it.verbatimText }
         val crutches = lexical.scanCrutches(text)
@@ -94,7 +106,7 @@ class MemoirStudio(
         )).getOrThrow()
         val reply = action.spokenTextOrNull()
         if (reply != null) {
-            transition(OrbState.SPEAKING)
+            if (!voiceManaged) transition(OrbState.SPEAKING)
             memoir.appendUtterance(sessionId, reply, Speaker.ORB)
         }
         if (action is InterviewerAction.Probe || action is InterviewerAction.FlagContradiction) {
@@ -103,10 +115,10 @@ class MemoirStudio(
         }
         _state.value = _state.value.copy(reply = reply ?: "Keep going. Your words are saved.",
             actionJson = action.toJson().toString(), recall = recall, crutches = crutches)
-        if (reply == null) {
+        if (!voiceManaged && reply == null) {
             transition(OrbState.LISTENING)
             machine.cancel()
-        } else transition(OrbState.IDLE)
+        } else if (!voiceManaged) transition(OrbState.IDLE)
     }
 
     suspend fun chooseEchoMode(mode: EchoMode) = operation { _state.value = _state.value.copy(echoMode = mode) }

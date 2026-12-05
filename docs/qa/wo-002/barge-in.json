@@ -1,0 +1,7 @@
+﻿{
+    "serial":  "ZT4222BMWN",
+    "speakingInterruptControlObserved":  true,
+    "listeningAfterInterrupt":  true,
+    "test":  "RAW readback -\u003e Interrupt -\u003e recording -\u003e Home",
+    "capturedAt":  "2026-12-04T19:27:19.1826528-06:00"
+}

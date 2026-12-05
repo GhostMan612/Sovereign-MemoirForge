@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.core.MemoirStudioTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:24" hostname="SOVEREIGNMANTLE" time="8.476">
+  <properties/>
+  <testcase name="errorsReturnToIdleAndDoNotCreateMockOrBlankData" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="1.304"/>
+  <testcase name="personaKeystrokesDoNotReencodePrefixUntilApply" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.67"/>
+  <testcase name="explicitSourceResolutionRemovesUnresolvedLoop" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.582"/>
+  <testcase name="textVerticalSliceWritesRealSessionTurnReplyAndLoop" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.816"/>
+  <testcase name="existingRecordingSessionIsResumedByNewStudioInstance" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.465"/>
+  <testcase name="rawAndPolishedReadbackUseTheirRespectiveLayers" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.46"/>
+  <testcase name="emptyVaultIsRealAndFirstTextTurnCanCreateASession" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.482"/>
+  <testcase name="distillationAndSceneEditingNeverModifyOriginalTurns" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="1.119"/>
+  <testcase name="timelineConflictsAreCheckedAgainstPersistedMentions" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.784"/>
+  <testcase name="presetIsFrozenForActiveSessionAndPorchDoesNotInventReplies" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="0.561"/>
+  <testcase name="speechInputHandoffLeavesListeningBeforeEvaluation" classname="com.sovereign.memoirforge.core.MemoirStudioTest" time="1.229"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

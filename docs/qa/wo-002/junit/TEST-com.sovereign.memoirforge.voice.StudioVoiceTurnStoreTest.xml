@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:51" hostname="SOVEREIGNMANTLE" time="1.918">
+  <properties/>
+  <testcase name="porchListenMoreDoesNotCreateASpokenOrbTurn" classname="com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest" time="0.42"/>
+  <testcase name="recognizedTurnPersistsExactClipMetadataAndOrbResponse" classname="com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest" time="0.403"/>
+  <testcase name="clipCannotBeAttachedToADifferentSession" classname="com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest" time="0.704"/>
+  <testcase name="rawAndPolishedReadbackStaySeparateFromThePrimarySource" classname="com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest" time="0.391"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

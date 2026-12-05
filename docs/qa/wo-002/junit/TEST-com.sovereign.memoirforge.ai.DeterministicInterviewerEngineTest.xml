@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:16" hostname="SOVEREIGNMANTLE" time="8.099">
+  <properties/>
+  <testcase name="typedYearConflictWinsOverVagueAnchor" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="2.667"/>
+  <testcase name="porchLetsVagueRamblesBreathe" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.462"/>
+  <testcase name="distillationPreservesVoiceWithoutPretendingToGenerateProse" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.331"/>
+  <testcase name="deterministicLoadRejectsNativeModelAndExcessHardwareBudgets" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.374"/>
+  <testcase name="personaInvalidationOccursOnlyOnAppliedHashChangesWithoutUnload" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="1.046"/>
+  <testcase name="chronologicalModeUsesOpenLoopsThenAsksForYear" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.462"/>
+  <testcase name="blankAndLongConcreteTurnsDoNotEmitOversizeJsonEchoes" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.49"/>
+  <testcase name="legacyConflictHintsProduceProbeWithoutInventingYears" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.41"/>
+  <testcase name="vagueAnchorsProduceSeedBackedProbe" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.634"/>
+  <testcase name="concreteTurnEchoesExactOriginalWords" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.4"/>
+  <testcase name="investigativeModeUsesPersistedFtsRecall" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.43"/>
+  <testcase name="sensoryModeCoachesAbstractSummary" classname="com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest" time="0.378"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

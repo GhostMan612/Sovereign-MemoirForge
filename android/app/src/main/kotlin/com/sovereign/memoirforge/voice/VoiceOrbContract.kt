@@ -50,8 +50,14 @@ sealed interface InterviewerAction {
 }
 
 interface VoiceSttEngine {
-    suspend fun startListening(onPartial: (String) -> Unit, onFinal: (String) -> Unit)
+    suspend fun startListening(
+        onPartial: (String) -> Unit,
+        onFinal: (String) -> Unit,
+        clip: AudioClip? = null,
+        onError: (String) -> Unit = {}
+    )
     suspend fun stopListening()
+    fun cancelImmediately()
 }
 
 interface VoiceTtsEngine {

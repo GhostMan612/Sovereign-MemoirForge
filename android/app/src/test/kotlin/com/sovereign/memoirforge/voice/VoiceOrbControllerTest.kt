@@ -1,0 +1,421 @@
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+
+package com.sovereign.memoirforge.voice
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class VoiceOrbControllerTest {
+    private class Harness(scope: CoroutineScope, clock: () -> Long) {
+        val events = mutableListOf<String>()
+        var permission = true
+        var recording = false
+        var recognizing = false
+        var speaking = false
+        var evaluating = false
+        var focus = false
+        var recorderStarts = 0
+        var recorderAborts = 0
+        var sttStops = 0
+        var ttsStops = 0
+        var playbackStops = 0
+        var monitorStops = 0
+        var startsFail = false
+        var answer: String? = "Which winter was that?"
+        var gate: CompletableDeferred<Unit>? = null
+        var transcript: ((String) -> Unit)? = null
+        var partial: ((String) -> Unit)? = null
+        var speechError: ((String) -> Unit)? = null
+        var finished: (() -> Unit)? = null
+        var voiceOnset: (() -> Unit)? = null
+        val saved = mutableListOf<Pair<String, AudioClip?>>()
+        val recorder = object : VoiceRecorder {
+            override fun start(sessionId: Long) {
+                check(!recording && !recognizing && !speaking && !evaluating)
+                if (startsFail) error("low storage")
+                recording = true
+                recorderStarts++
+                events += "recorder.start"
+            }
+            override fun finish(): AudioClip {
+                check(recording)
+                recording = false
+                events += "recorder.finish"
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
+            }
+            override fun abort() { recording = false; recorderAborts++; events += "recorder.abort" }
+            override fun amplitude() = 0
+        }
+        val stt = object : VoiceSttEngine {
+            override suspend fun startListening(
+                onPartial: (String) -> Unit, onFinal: (String) -> Unit, clip: AudioClip?, onError: (String) -> Unit
+            ) {
+                check(!recording && !recognizing && !speaking && !evaluating)
+                checkNotNull(clip)
+                recognizing = true
+                transcript = onFinal
+                partial = onPartial
+                speechError = onError
+                events += "stt.start"
+            }
+            override suspend fun stopListening() { cancelImmediately() }
+            override fun cancelImmediately() { recognizing = false; sttStops++; events += "stt.stop" }
+        }
+        val tts = object : VoiceTtsEngine {
+            override suspend fun speak(text: String, onFinished: () -> Unit) {
+                check(!recording && !recognizing && !evaluating && !speaking)
+                speaking = true
+                focus = true
+                finished = onFinished
+                events += "tts.start"
+            }
+            override fun interruptImmediately() {
+                speaking = false
+                focus = false
+                ttsStops++
+                events += "tts.stop"
+            }
+        }
+        val store = object : VoiceTurnStore {
+            override suspend fun ensureSession() = 1L
+            override suspend fun evaluate(text: String, clip: AudioClip?): String? {
+                check(!recording && !recognizing && !speaking && !evaluating)
+                evaluating = true
+                events += "evaluate"
+                try {
+                    gate?.await()
+                    saved += text to clip
+                    return answer
+                } finally {
+                    evaluating = false
+                }
+            }
+            override suspend fun readback(mode: EchoMode) = "Readback $mode"
+            override suspend fun distill() { events += "distill" }
+        }
+        val monitor = object : VoiceOnsetMonitor {
+            override fun start(onVoice: () -> Unit) { voiceOnset = onVoice }
+            override fun stop() { monitorStops++; voiceOnset = null }
+        }
+        val controller = VoiceOrbController(scope, recorder, stt, tts, store, { permission },
+            { playbackStops++ }, monitor, clock).also { it.onForeground() }
+
+        fun finalText(text: String = "The porch was cold.") { transcript!!.invoke(text) }
+        fun ttsDone() { speaking = false; focus = false; finished!!.invoke() }
+    }
+
+    private fun TestScope.harness() = Harness(backgroundScope) { testScheduler.currentTime }
+    private fun TestScope.transcribing(h: Harness) {
+        h.controller.start()
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+    }
+    private fun TestScope.speaking(h: Harness) {
+        transcribing(h)
+        h.finalText()
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+    }
+
+    @Test fun captureStopsBeforeSttAndSttStopsBeforeEvaluationAndTts() = runTest {
+        val h = harness()
+        transcribing(h)
+        assertFalse(h.recording)
+        assertTrue(h.recognizing)
+        h.finalText()
+        runCurrent()
+        assertTrue(h.events.indexOf("recorder.finish") < h.events.indexOf("stt.start"))
+        assertTrue(h.events.indexOf("stt.stop") < h.events.indexOf("evaluate"))
+        assertTrue(h.events.indexOf("evaluate") < h.events.indexOf("tts.start"))
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertNotNull(h.saved.single().second)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        h.controller.onStop()
+    }
+
+    @Test fun illegalStartWhileTranscribingDoesNotOpenAnotherMicrophoneOrTts() = runTest {
+        val h = harness()
+        transcribing(h)
+        h.controller.start()
+        assertEquals(1, h.recorderStarts)
+        assertTrue(h.recognizing)
+        assertFalse(h.speaking)
+        assertNotNull(h.controller.state.value.error)
+        h.controller.onStop()
+    }
+
+    @Test fun illegalTextDuringEvaluationDoesNotOverlapOrWriteASecondTurn() = runTest {
+        val h = harness()
+        h.gate = CompletableDeferred()
+        transcribing(h)
+        h.finalText()
+        runCurrent()
+        assertEquals(OrbState.EVALUATING, h.controller.state.value.orb)
+        h.controller.submitText("concurrent")
+        h.controller.start()
+        assertTrue(h.evaluating)
+        assertFalse(h.speaking)
+        h.gate!!.complete(Unit)
+        runCurrent()
+        assertEquals(1, h.saved.size)
+        h.controller.onStop()
+    }
+
+    @Test fun tapBargeInStopsTtsAndFocusBeforeStartingNewRecording() = runTest {
+        val h = harness()
+        speaking(h)
+        val oldCompletion = h.finished!!
+        h.controller.bargeIn()
+        assertFalse(h.speaking)
+        assertFalse(h.focus)
+        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
+        runCurrent()
+        assertTrue(h.recording)
+        assertEquals(2, h.recorderStarts)
+        assertTrue(h.events.lastIndexOf("tts.stop") < h.events.lastIndexOf("recorder.start"))
+        oldCompletion()
+        runCurrent()
+        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
+        h.controller.onStop()
+    }
+
+    @Test fun restartSpeechWhileSpeakingUsesTheBargeInPath() = runTest {
+        val h = harness()
+        speaking(h)
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        assertFalse(h.speaking)
+        assertEquals(2, h.recorderStarts)
+        h.controller.onStop()
+    }
+
+    @Test fun homeStopImmediatelyTearsDownEveryAudioResource() = runTest {
+        val h = harness()
+        speaking(h)
+        h.controller.onStop()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recording)
+        assertFalse(h.recognizing)
+        assertFalse(h.speaking)
+        assertFalse(h.focus)
+        assertTrue(h.recorderAborts > 0 && h.sttStops > 0 && h.ttsStops > 0 && h.playbackStops > 0 && h.monitorStops > 0)
+        assertFalse(h.controller.state.value.handsFree)
+    }
+
+    @Test fun stopDuringCaptureAbortsWithoutWritingAPrimarySource() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        h.controller.onStop()
+        runCurrent()
+        assertFalse(h.recording)
+        assertTrue(h.saved.isEmpty())
+        assertNull(h.controller.state.value.pendingClip)
+    }
+
+    @Test fun lateSttResultsAfterHomeCannotEvaluateOrSpeak() = runTest {
+        val h = harness()
+        transcribing(h)
+        val stale = h.transcript!!
+        h.controller.onStop()
+        stale("late private words")
+        runCurrent()
+        assertTrue(h.saved.isEmpty())
+        assertFalse(h.speaking)
+        assertNotNull(h.controller.state.value.pendingClip)
+    }
+
+    @Test fun backgroundStartIsRejectedBeforeOpeningTheMicrophone() = runTest {
+        val h = harness()
+        h.controller.onStop()
+        h.controller.start()
+        runCurrent()
+        assertEquals(0, h.recorderStarts)
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun microphonePermissionFailureKeepsTextFallbackAvailable() = runTest {
+        val h = harness()
+        h.permission = false
+        h.controller.start()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals(0, h.recorderStarts)
+        h.controller.submitText("A typed memory.")
+        runCurrent()
+        assertEquals("A typed memory.", h.saved.single().first)
+        h.controller.onStop()
+    }
+
+    @Test fun lowStorageFailureDisablesTheHandsFreeLoop() = runTest {
+        val h = harness()
+        h.startsFail = true
+        h.controller.start(true)
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.controller.state.value.handsFree)
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun offlineSttFailureKeepsTheCompletedClipForTypedTranscription() = runTest {
+        val h = harness()
+        transcribing(h)
+        h.speechError!!.invoke("offline pack unavailable")
+        runCurrent()
+        val clip = h.controller.state.value.pendingClip
+        assertNotNull(clip)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        h.controller.submitText("Reviewed transcript.")
+        runCurrent()
+        assertEquals(clip, h.saved.single().second)
+        assertNull(h.controller.state.value.pendingClip)
+        h.controller.onStop()
+    }
+
+    @Test fun pendingUntranscribedClipBlocksAccidentalReplacementRecording() = runTest {
+        val h = harness()
+        transcribing(h)
+        h.speechError!!.invoke("unavailable")
+        runCurrent()
+        h.controller.start()
+        runCurrent()
+        assertEquals(1, h.recorderStarts)
+        assertNotNull(h.controller.state.value.pendingClip)
+    }
+
+    @Test fun retryTranscribesTheSameSavedClipWithoutRecordingOrDuplicatingIt() = runTest {
+        val h = harness()
+        transcribing(h)
+        h.speechError!!.invoke("language unavailable")
+        runCurrent()
+        val retained = h.controller.state.value.pendingClip
+        h.controller.retryTranscription()
+        runCurrent()
+        assertEquals(1, h.recorderStarts)
+        assertTrue(h.recognizing)
+        h.finalText("Recovered transcript.")
+        runCurrent()
+        assertEquals(retained, h.saved.single().second)
+        assertNull(h.controller.state.value.pendingClip)
+        h.controller.onStop()
+    }
+
+    @Test fun sttTimeoutReleasesAudioInsteadOfLeavingAStuckListeningState() = runTest {
+        val h = harness()
+        transcribing(h)
+        advanceTimeBy(45_001)
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recognizing)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun noSpeechTimeoutAbortsThePartialRatherThanLoopingForever() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        advanceTimeBy(10_101)
+        runCurrent()
+        assertFalse(h.recording)
+        assertFalse(h.controller.state.value.handsFree)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun handsFreeRestartsOnlyAfterTtsCompletion() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        assertEquals(1, h.recorderStarts)
+        assertTrue(h.speaking)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(2, h.recorderStarts)
+        assertTrue(h.recording)
+        h.controller.onStop()
+    }
+
+    @Test fun lightweightVoiceOnsetCancelsTtsWithoutRunningSttConcurrently() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        h.voiceOnset!!.invoke()
+        assertFalse(h.speaking)
+        assertFalse(h.recognizing)
+        runCurrent()
+        assertTrue(h.recording)
+        h.controller.onStop()
+    }
+
+    @Test fun listenMoreDoesNotStartTtsOrInventAnOrbUtterance() = runTest {
+        val h = harness()
+        h.answer = null
+        transcribing(h)
+        h.finalText()
+        runCurrent()
+        assertFalse(h.speaking)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals(1, h.saved.size)
+        h.controller.onStop()
+    }
+
+    @Test fun readbackCanBeInterruptedAndHomeStopsItsFocus() = runTest {
+        val h = harness()
+        h.controller.readback(EchoMode.RAW)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertTrue(h.focus)
+        h.controller.onStop()
+        assertFalse(h.focus)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun distillRunsWithoutActivatingRecorderSttOrTts() = runTest {
+        val h = harness()
+        h.controller.distill()
+        runCurrent()
+        assertTrue("distill" in h.events)
+        assertFalse(h.recording || h.recognizing || h.speaking)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun blankTextDoesNotEvaluateOrConsumeAPendingClip() = runTest {
+        val h = harness()
+        h.controller.submitText(" ")
+        runCurrent()
+        assertTrue(h.saved.isEmpty())
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun stoppingEvaluationPreventsLateSpeechAndCancelsTheEvaluationLease() = runTest {
+        val h = harness()
+        h.gate = CompletableDeferred()
+        transcribing(h)
+        h.finalText()
+        runCurrent()
+        h.controller.onStop()
+        h.gate!!.complete(Unit)
+        runCurrent()
+        assertFalse(h.evaluating || h.speaking)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+}
