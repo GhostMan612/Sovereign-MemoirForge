@@ -1,0 +1,10 @@
+{
+  "timestamp_utc": "2026-12-06T16:42:23Z",
+  "suite_name": "CI verify / testDebugUnitTest",
+  "device_model": null,
+  "android_api": null,
+  "git_sha": "a41024b8c372e2dab06d871b587f9f3b7ae575c0",
+  "cold_start_ms": null,
+  "peak_rss_mb": null,
+  "status": "pass"
+}
