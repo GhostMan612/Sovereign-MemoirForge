@@ -115,7 +115,12 @@ def build_lexical_seed(db_path: Path) -> None:
             "INSERT INTO proust_prompts(era_tag, sense, prompt_text) VALUES (?, ?, ?)",
             PROUST_PROMPTS,
         )
+        # The app's version signal for the seed was the meta TEXT value only;
+        # the built file carried user_version 0 (BR-24). Stamp it so the
+        # bundled asset and the CI assertion agree on one version scheme.
+        conn.execute("PRAGMA user_version = 1")
         conn.commit()
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1, "Seed user_version must be 1"
 
         fts_hits = conn.execute(
             "SELECT word FROM lexemes_fts WHERE lexemes_fts MATCH 'sharp'"

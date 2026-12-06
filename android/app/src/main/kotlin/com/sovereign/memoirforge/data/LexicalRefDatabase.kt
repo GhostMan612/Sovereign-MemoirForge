@@ -9,9 +9,15 @@ import java.util.Locale
 class LexicalRefDatabase(private val sql: SqlConnection) : Closeable {
     init {
         sql.execute("PRAGMA query_only = ON")
-        check(sql.query("PRAGMA quick_check").single().values.values.single() == "ok") { "Invalid lexical reference" }
-        check(sql.query("SELECT value FROM meta WHERE key = 'schema_version'").single().text("value") == "1")
-        sql.query("SELECT rowid FROM lexemes_fts WHERE lexemes_fts MATCH 'sharp' LIMIT 1")
+        check(sql.query("PRAGMA quick_check").single().values.values.single() == "ok") {
+            "Lexical reference failed its integrity check"
+        }
+        val version = sql.query("SELECT value FROM meta WHERE key = 'schema_version'").singleOrNull()
+            ?.text("value") ?: error("Lexical reference has no schema version")
+        check(version == "1") { "Lexical reference schema is version $version, this app supports 1" }
+        check(sql.query("SELECT rowid FROM lexemes_fts WHERE lexemes_fts MATCH 'sharp' LIMIT 1").isNotEmpty()) {
+            "Lexical reference search index returned no results"
+        }
     }
 
     @Synchronized
