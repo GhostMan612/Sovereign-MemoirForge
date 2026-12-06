@@ -3,7 +3,7 @@
 
 package com.sovereign.memoirforge.data
 
-import JdbcSqlConnection
+import com.sovereign.memoirforge.JdbcSqlConnection
 import com.sovereign.memoirforge.TestVault
 import com.sovereign.memoirforge.repositoryRoot
 import java.io.File
