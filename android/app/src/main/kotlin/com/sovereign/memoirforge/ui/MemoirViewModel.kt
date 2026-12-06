@@ -45,7 +45,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         private set
 
     init {
-        sessionJob = viewModelScope.launch { runSession() }
+        sessionJob = viewModelScope.launch { runSession(this) }
     }
 
     /**
@@ -59,11 +59,15 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         if (rebuildJob?.isActive == true) return
         rebuildJob = viewModelScope.launch {
             sessionJob?.cancelAndJoin()
-            sessionJob = viewModelScope.launch { runSession() }
+            sessionJob = viewModelScope.launch { runSession(this) }
         }
     }
 
-    private suspend fun CoroutineScope.runSession() {
+    // A plain member function, not a CoroutineScope extension: an extension
+    // receiver hides the ViewModel's private `application` property from the
+    // compiler (compile error on CI). Collectors are launched as children of
+    // the passed session scope so a cancelled session ends them.
+    private suspend fun runSession(scope: CoroutineScope) {
         try {
             val opened = withContext(Dispatchers.IO) {
                 (application as MemoirApplication).openStudio().also { it.initialize() }
@@ -94,10 +98,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 recovered?.let(voiceController::restorePendingClip)
             }
             if (foreground) voiceController.onForeground()
-            launch { voiceController.state.collect { _voice.value = it } }
-            launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
-            launch { playback.playingPath.collect { _playingPath.value = it } }
-            launch {
+            scope.launch { voiceController.state.collect { _voice.value = it } }
+            scope.launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
+            scope.launch { playback.playingPath.collect { _playingPath.value = it } }
+            scope.launch {
                 combine(opened.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
                     .collect { _state.value = it }
             }
