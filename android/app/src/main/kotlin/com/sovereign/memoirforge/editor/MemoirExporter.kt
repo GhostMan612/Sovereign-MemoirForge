@@ -167,7 +167,7 @@ object MemoirExporter {
         if (ordered.isEmpty()) return
         body.append("\n---\n\n## Appendix · Open Questions\n\n")
         ordered.forEach { loop ->
-            body.append("- ").append(rendered(loop.question)).append(" (Priority ").append(loop.priority)
+            body.append("- ").append(rendered(loop.question)).append(" (Priority ").append(loop.priority.toString())
                 .append(" · ").append(loop.topicTag).append(")\n")
         }
         body.append("\n")
