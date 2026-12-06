@@ -11,3 +11,11 @@ Corrections, verified in code: C7 — MemoirExporter is a pure renderer, not a w
 Decisions for Glenn: D1 MemoirForge — Markdown-only → PDF/EPUB/DOCX fan-out (Packs 1/2/4/5), or keep Markdown-only?; D2 MemoirForge — SAF write atomicity, adopt Pack 9's .tmp + verify + rename for the caller (needs a caller read first)?; D3 sequencing — placed as a draft PR per Glenn's standing instruction; merge timing is Glenn's call (WO-005 remediation is in flight); D8 Print-on-demand scope — KDP/Ingram in scope for any repo (MemoirForge memoir-as-book the obvious candidate), or reference-only?
 
 Working notes (tuned to this repo): `~/workspace/research_notes/offline-document-publishing-master-handbook-notes.md` (382 lines) on Phoenix's side.
+
+---
+
+## Multimedia / MediaStore / FFmpeg / Whisper Complete 10-Pack Masterbook
+
+- `multimedia_mediastore_ffmpeg_whisper_complete_masterbook_6_g07d.pdf` — Multimedia / MediaStore / FFmpeg / Whisper Complete 10-Pack Masterbook, 12 pp A4. Packs: 1 Audio Tag Formats (ID3v2.3 default, DJ GEOB/PRIV preservation); 2 EXIF/XMP & Privacy (ExifInterface 1.4.2, `setRequireOriginal`); 3 Scoped Storage & MediaStore (`createWriteRequest()`, IS_PENDING); 4 Thumbnail Resilience (guarded `loadThumbnail()` + MMR fallback); 5 FFmpeg LGPL (`-buildconf` check, MediaCodec for H.264); 6 On-Device Whisper & VAD (VOICE_RECOGNITION, 16 kHz PCM, n_threads=2 — corrects the audio book's n_threads=4); 7 Cancellation & Delivery (`abort_callback`, single-flight Mutex, Range resume, 2x disk check); 8 Art, LUFS & Batch Safety (6-step atomic tag-write, ReplayGain); 9 Golden Fixtures & CI (<500 ms abort SLA, PCM MD5 invariance); 10 Gallery/Decoder/Index (22-row decoder).
+
+Fit here: **C-M6 — the onset monitor IS Pack 6's capture shape** (`AndroidVoiceOnsetMonitor.kt`: real AudioRecord 16 kHz mono PCM16, RMS 2200 gate, AEC attached — but source is VOICE_COMMUNICATION, not the book's VOICE_RECOGNITION); **whisper.cpp is NOT built** (zero whisper hits in `android/` or `docs/`); STT is platform on-device SpeechRecognizer (API 33+); zero MediaStore/Exif hits — **Packs 6–7 are the dictation migration spec**. Decision **D8** (whisper.cpp or stay platform STT). Working notes: `~/workspace/research_notes/multimedia-mediastore-ffmpeg-whisper-master-handbook-notes.md` (387 lines).
