@@ -188,7 +188,7 @@ class MemoirStudio(
         check(store.hasGrant()) {
             "Pick the shared model folder first — downloads never go to private storage"
         }
-        val spec = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT
+        val spec = ModelCatalog.default
         val downloader = SharedGgufDownloader(cache, store)
         _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = 0f))
         try {

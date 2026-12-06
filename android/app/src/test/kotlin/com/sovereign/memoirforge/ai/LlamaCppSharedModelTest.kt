@@ -33,13 +33,16 @@ class LlamaCppSharedModelTest {
     private lateinit var engine: LlamaCppMemoirEngine
     private lateinit var legacyModel: File
 
-    private fun sharedModel(verified: Boolean = true, unrecognized: Boolean = false) = ScannedModel(
-        fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        displayName = "Qwen2.5 0.5B Instruct · Q4_K_M", architecture = "qwen2",
-        quant = "MOSTLY_Q4_K_M", quantBitsPerParam = 4.85, paramsB = 0.5,
-        bytes = 491_400_032L, sha256 = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT.sha256,
-        verified = verified, source = ModelInfoSource.BOTH, unrecognized = unrecognized
-    )
+    private fun sharedModel(verified: Boolean = true, unrecognized: Boolean = false): ScannedModel {
+        val spec = ModelCatalog.default
+        return ScannedModel(
+            fileName = spec.fileName,
+            displayName = spec.displayName, architecture = "qwen35",
+            quant = "MOSTLY_Q4_K_M", quantBitsPerParam = 4.85, paramsB = spec.paramsB,
+            bytes = spec.sizeBytes, sha256 = spec.sha256,
+            verified = verified, source = ModelInfoSource.BOTH, unrecognized = unrecognized
+        )
+    }
 
     @Before fun setUp() {
         val directory = File(temporary.root, "models").also { it.mkdirs() }
@@ -61,9 +64,9 @@ class LlamaCppSharedModelTest {
         assertEquals(1, bridge.loadCalls)
         assertEquals("/proc/self/fd/42", bridge.lastLoadPath)
         assertTrue(engine.status.value.modelLoaded)
-        assertEquals("Qwen2.5 0.5B Instruct · Q4_K_M", engine.status.value.modelName)
-        assertEquals(ModelCatalog.QWEN_2_5_0_5B_INSTRUCT.sha256, engine.status.value.modelSha256)
-        assertEquals(491_400_032L, engine.status.value.modelBytes)
+        assertEquals(ModelCatalog.default.displayName, engine.status.value.modelName)
+        assertEquals(ModelCatalog.default.sha256, engine.status.value.modelSha256)
+        assertEquals(ModelCatalog.default.sizeBytes, engine.status.value.modelBytes)
         assertFalse(source.handle.closed)
         assertEquals(listOf(model.sha256), source.recorded)
     }
@@ -85,7 +88,7 @@ class LlamaCppSharedModelTest {
     }
 
     @Test fun verificationFailureIsRefusedAndNeverReachesTheBridge() = runTest {
-        source.fail = IllegalStateException("Model failed verification: qwen2.5-0.5b-instruct-q4_k_m.gguf")
+        source.fail = IllegalStateException("Model failed verification: ${ModelCatalog.default.fileName}")
         val result = engine.loadSharedModel(sharedModel(), 2048, 2)
         assertTrue(result.isSuccess)
         assertFalse(engine.status.value.modelLoaded)

@@ -100,10 +100,13 @@ rewrite original wording.
   plus a `models.json` index, SHA-256 verification before first load,
   fd-path load into llama.cpp, one-time migration of legacy private-dir
   models, best-fit suggester (Moto G 4 GB tier, never a 3B+ suggestion
-  there). The approved catalog model stays **Qwen2.5-0.5B Instruct**
-  (491,400,032 bytes, SHA-256 pinned in `ModelCatalog`); adopting
-  Qwen3.5-0.8B as this app's default catalog model is Glenn's call.
-  Device-only legs are specced in
+  there). The default catalog model is **Qwen3.5-0.8B** (Glenn's call,
+  6 Dec 2026), pinned to the bartowski build
+  `bartowski/Qwen_Qwen3.5-0.8B-GGUF` — `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf`,
+  579,615,840 bytes, SHA-256 `fb044e93…d9526` (verified live from the
+  HuggingFace tree API + file resolve endpoint; Qwen ships SafeTensors
+  only, so there is no publisher GGUF to pin). Qwen2.5-0.5B Instruct
+  stays approved, not default. Device-only legs are specced in
   `docs/specs/gguf-shared-store-device-checks.md` (D1–D6) — not verified
   from this VM.
 
@@ -181,8 +184,6 @@ Most complete `allowBackup` setup in the program:
   Castle Argon2id vs zero-dependency PBKDF2-600k); backup scope
   (Database Only vs Full + Media — P5 toggle defaults to Database Only);
   migration-chain shape.
-- **GGUF catalog model:** adopt Qwen3.5-0.8B as this app's default catalog
-  model (new size + SHA-256 + URL — none invented here).
 - **Masterbook closeout (6 Dec 2026):** QA D15 decided — adopt the v1.2
   M15 fields verbatim, one JSON file per run at
   `docs/qa/runs/<date>_<sha>.json`, status `pass | fail | flaky |

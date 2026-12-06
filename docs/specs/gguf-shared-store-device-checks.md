@@ -116,18 +116,23 @@ be "No known model fits" — never a 3B+ recommendation on this device.
 (LFM3-1.7B, when present, is suggested: ~1.07 GB fits the 1.1 GB tier
 ceiling. The JVM `ModelSuggesterTest` pins all three cases.)
 
+## Decided (Glenn's call, 6 Dec 2026)
+
+- **Catalog model**: the default catalog model is **Qwen3.5-0.8B**, pinned
+  to the bartowski build (`bartowski/Qwen_Qwen3.5-0.8B-GGUF`,
+  `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf`, 579,615,840 bytes, SHA-256
+  `fb044e93939a70469c905781334f5de1e6c8b608ced6cbc8c9249bd4127d9526`,
+  verified live from the HuggingFace tree API + file resolve endpoint).
+  Qwen ships SafeTensors only — there is no publisher GGUF to pin, so
+  the bartowski community build is the pin. Qwen2.5-0.5B Instruct
+  (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, 491,400,032 bytes) stays approved,
+  not default. The shared spec's §6 names Qwen3.5-0.8B / LFM3-1.7B as the
+  cross-repo recommendations; those models remain visible, verifiable,
+  and loadable through the scanner when another Sovereign app places them
+  in the shared folder.
+
 ## Open decisions (Glenn's — not decided here)
 
-- **Catalog model**: this build keeps the existing approved catalog model
-  **Qwen2.5-0.5B Instruct** (`qwen2.5-0.5b-instruct-q4_k_m.gguf`,
-  491,400,032 bytes, SHA-256 pinned in `ModelCatalog`). The shared spec's
-  §6 names Qwen3.5-0.8B / LFM3-1.7B as the cross-repo recommendations; those
-  models are visible, verifiable, and loadable through the scanner when
-  another Sovereign app places them in the shared folder, and the
-  suggester will recommend a present verified 0.8B/1.7B file that fits —
-  but adopting Qwen3.5-0.8B as *this app's* default catalog model (new
-  size + SHA-256 + download URL, none of which are invented here) is
-  Glenn's call.
 - **Download resume**: HTTP Range resume is implemented
   (`SharedGgufDownloader`); the resume-against-a-real-host leg is part of
   D4 rather than CI (no network in unit tests).
