@@ -315,7 +315,7 @@ class MemoirStudioTest {
         assertEquals(OrbState.LISTENING, studio.state.value.orb)
         val refusal = runCatching { studio.close() }.exceptionOrNull()
         assertTrue(refusal is IllegalStateException)
-        assertTrue(refusal.message!!.contains("Finish the current turn"))
+        assertTrue(refusal?.message?.contains("Finish the current turn") == true)
         studio.submit("The garage smelled of oil.")
         assertNull(studio.state.value.error)
         assertEquals(OrbState.IDLE, studio.state.value.orb)
