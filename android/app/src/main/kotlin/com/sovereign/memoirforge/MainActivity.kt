@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 var pendingUsePseudonyms by rememberSaveable { mutableStateOf(false) }
                 var pendingIncludeAppendix by rememberSaveable { mutableStateOf(false) }
                 var pendingIncludeMetadata by rememberSaveable { mutableStateOf(true) }
+                var pendingIncludeOpenLoops by rememberSaveable { mutableStateOf(false) }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     if (it) model.startVoice(requestedHandsFree)
                     else model.run { reportError("Microphone permission denied. Text input remains available.") }
@@ -72,7 +73,8 @@ class MainActivity : ComponentActivity() {
                         pendingChapterId.takeIf { it >= 0 },
                         pendingUsePseudonyms,
                         pendingIncludeAppendix,
-                        pendingIncludeMetadata
+                        pendingIncludeMetadata,
+                        pendingIncludeOpenLoops
                     ) else null
                     hasPendingExport = false
                     if (uri != null && request != null) model.export(request, uri)
@@ -181,6 +183,7 @@ class MainActivity : ComponentActivity() {
                                     pendingUsePseudonyms = request.usePseudonyms
                                     pendingIncludeAppendix = request.includeAppendix
                                     pendingIncludeMetadata = request.includeMetadata
+                                    pendingIncludeOpenLoops = request.includeOpenLoops
                                     hasPendingExport = true
                                     exportPicker.launch("memoirforge-export.md")
                                 },

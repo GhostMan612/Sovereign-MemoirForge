@@ -61,7 +61,8 @@ data class ProseLexicon(
 )
 data class MemoirExportRequest(
     val title: String, val chapterId: Long? = null, val usePseudonyms: Boolean = false,
-    val includeAppendix: Boolean = false, val includeMetadata: Boolean = true
+    val includeAppendix: Boolean = false, val includeMetadata: Boolean = true,
+    val includeOpenLoops: Boolean = false
 )
 data class CrutchWord(val phrase: String, val category: String, val coachingTip: String)
 data class Lexeme(

@@ -76,6 +76,7 @@ fun ManuscriptScreen(
     var usePseudonyms by rememberSaveable { mutableStateOf(false) }
     var includeAppendix by rememberSaveable { mutableStateOf(false) }
     var includeMetadata by rememberSaveable { mutableStateOf(true) }
+    var includeOpenLoops by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val radar = remember(state.vault) { GapRadarBuilder.build(state.vault) }
     val chapters = state.vault.chapters.sortedWith(compareBy<Chapter> { it.orderIndex }.thenBy { it.id })
@@ -312,10 +313,11 @@ fun ManuscriptScreen(
                             ExportToggle("Use pseudonyms", usePseudonyms) { usePseudonyms = it }
                             ExportToggle("Include verbatim appendix", includeAppendix) { includeAppendix = it }
                             ExportToggle("Include metadata footer", includeMetadata) { includeMetadata = it }
+                            ExportToggle("Include open questions appendix", includeOpenLoops) { includeOpenLoops = it }
                             Button(
                                 onClick = {
                                     onExport(MemoirExportRequest(exportTitle.trim(), exportChapterId,
-                                        usePseudonyms, includeAppendix, includeMetadata))
+                                        usePseudonyms, includeAppendix, includeMetadata, includeOpenLoops))
                                 },
                                 enabled = !state.loading
                             ) { Text("Choose file and export Markdown") }
