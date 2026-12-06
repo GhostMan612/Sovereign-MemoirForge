@@ -265,7 +265,8 @@ object GgufHeader {
         }
 
         /** Read one metadata value of GGUF value-type [type]; null when truncated. */
-        fun value(type: Int, wide: Boolean): Any? = when (type) {
+        fun value(type: Int, wide: Boolean): Any? {
+            return when (type) {
             0 -> bytes(1)?.firstOrNull()?.toInt()?.and(0xff) // UINT8
             1 -> bytes(1)?.firstOrNull()?.toInt() // INT8
             2 -> u16() // UINT16
@@ -289,6 +290,7 @@ object GgufHeader {
             11 -> u64() // INT64
             12 -> u64()?.let { Double.fromBits(it) } // FLOAT64
             else -> null
+            }
         }
     }
 }

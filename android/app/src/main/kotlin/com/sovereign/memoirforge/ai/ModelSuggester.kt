@@ -90,7 +90,7 @@ object ModelSuggester {
                     action = SuggestionAction.PRESENT,
                     reason = "${best.displayName} is already in the shared folder and fits " +
                         "this ${tier.name} device (${formatBytes(best.bytes)} on disk, " +
-                        "~${formatBytes(estimateRamBytes(best))} RAM).",
+                        "~${formatBytes(estimateRamBytes(best, contextTokens))} RAM).",
                     expectedRamBytes = estimateRamBytes(best, contextTokens)
                 )
             )
@@ -108,7 +108,7 @@ object ModelSuggester {
                     reason = "No fitting model is in the shared folder yet. " +
                         "${best.displayName} is the smallest approved model that fits " +
                         "this ${tier.name} device (${formatBytes(best.bytes)} download, " +
-                        "~${formatBytes(estimateRamBytes(best))} RAM).",
+                        "~${formatBytes(estimateRamBytes(best, contextTokens))} RAM).",
                     expectedRamBytes = estimateRamBytes(best, contextTokens)
                 )
             )
