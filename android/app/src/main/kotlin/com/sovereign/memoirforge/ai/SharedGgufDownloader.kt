@@ -28,7 +28,7 @@ import java.net.URL
  */
 class SharedGgufDownloader(
     private val cacheDir: File,
-    private val store: SharedGgufStore
+    private val store: SharedGgufStore? = null
 ) {
     /**
      * Download [spec] into the shared folder. [onProgress] receives
@@ -38,6 +38,7 @@ class SharedGgufDownloader(
         spec: ApprovedModel,
         onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): ScannedModel {
+        val store = store ?: error("Shared model store is unavailable")
         if (!store.hasGrant()) {
             error("Shared model folder is not set up — refusing a private download")
         }
