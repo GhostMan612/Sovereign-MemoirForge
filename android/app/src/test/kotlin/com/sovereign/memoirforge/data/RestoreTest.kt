@@ -159,9 +159,16 @@ class RestoreTest {
     @Test fun manifestTamperRefusesAndLiveSurvives() = runTest {
         populate("Acrid oil in the garage.")
         val before = liveBytes()
-        val archive = withManifest {
-            it.copy(files = listOf(BackupManifestFile("memoir.db", 12, "b".repeat(64))))
-        }
+        // Corrupt ONLY the hash, keeping the true size: verifyManifest
+        // checks size first, so a wrong size trips "Manifest size mismatch"
+        // and this test would never exercise the SHA-256 gate it names.
+        val entries = readArchive(exportBytes()).toMutableMap()
+        val dbBytes = entries.getValue("memoir.db")
+        val manifest = BackupManifest.parse(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+        entries["manifest.json"] = manifest.copy(
+            files = listOf(BackupManifestFile("memoir.db", dbBytes.size.toLong(), "b".repeat(64)))
+        ).toJson().toByteArray(Charsets.UTF_8)
+        val archive = rezip(entries)
         val hooks = TestHooks()
         val failure = runCatching { manager.restore(ByteArrayInputStream(archive), hooks) }.exceptionOrNull()
         assertNotNull(failure)

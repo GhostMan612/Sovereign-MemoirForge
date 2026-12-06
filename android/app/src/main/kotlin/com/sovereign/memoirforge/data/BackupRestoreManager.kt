@@ -232,8 +232,18 @@ class BackupRestoreManager(
                 swapIn(stagedDb)
                 hooks.reopen()
             } catch (failure: Exception) {
-                runCatching { rollbackFrom(rollbackDir) }.exceptionOrNull()?.let { failure.addSuppressed(it) }
-                runCatching { hooks.reopen() }.exceptionOrNull()?.let { failure.addSuppressed(it) }
+                val rollbackFailure = runCatching { rollbackFrom(rollbackDir) }.exceptionOrNull()
+                rollbackFailure?.let { failure.addSuppressed(it) }
+                val reopenFailure = runCatching { hooks.reopen() }.exceptionOrNull()
+                if (rollbackFailure == null && reopenFailure == null) {
+                    // The live vault is back byte-identical and the studio
+                    // reopened on it, so the rollback copy is redundant.
+                    // Keep it whenever either step failed: the next
+                    // restore's recoverInterruptedRestore() can still use it.
+                    rollbackDir.deleteRecursively()
+                } else {
+                    reopenFailure?.let { failure.addSuppressed(it) }
+                }
                 throw failure
             }
             rollbackDir.deleteRecursively()
