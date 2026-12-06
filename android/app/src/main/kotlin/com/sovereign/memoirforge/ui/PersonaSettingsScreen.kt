@@ -155,9 +155,12 @@ fun PersonaSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         if (shared.suggestion?.action == SuggestionAction.DOWNLOAD) {
-                            Button(onClick = onDownloadSharedModel,
-                                enabled = !state.loading && state.orb == OrbState.IDLE) {
-                                Text("Download ${shared.suggestion.model.displayName}")
+                            val downloadSuggestion = shared.suggestion
+                            if (downloadSuggestion != null) {
+                                Button(onClick = onDownloadSharedModel,
+                                    enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                    Text("Download ${downloadSuggestion.model.displayName}")
+                                }
                             }
                             shared.downloadProgress?.let { progress ->
                                 Text("Downloading… ${(progress * 100).toInt()}%",

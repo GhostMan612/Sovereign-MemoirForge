@@ -349,6 +349,7 @@ class SharedGgufStore(
      * Returns the shared model, or null when this file was already migrated.
      */
     fun migrateLegacy(file: File): ScannedModel? {
+        if (!file.isFile) return null
         val sha = sha256File(file)
         if (isMigrated(sha)) return null
         val folder = resolveFolder() ?: error("Shared model folder is not set up")

@@ -1,0 +1,137 @@
+# Shared GGUF store — device-only checks (laptop / Moto G)
+
+Status: SPEC for the legs CI cannot run. The JVM legs are covered by unit
+tests (`GgufHeaderTest`, `ModelsIndexTest`, `ModelSuggesterTest`,
+`SharedGgufDownloaderTest`, `GgufMigrationTest`, `LlamaCppSharedModelTest`)
+and the on-device mechanics by instrumentation tests
+(`SharedGgufStoreDeviceTest`, `LlamaCppSharedModelDeviceTest` — run them with
+`./gradlew connectedDebugAndroidTest` from `android/` on a connected device
+or emulator). What follows needs a human, a real SAF grant, and a real model.
+
+Spec: `~/workspace/shared-gguf-store/SPEC.md` (§12 MemoirForge, §13
+acceptance). Implementation: `ai/SharedGgufStore.kt`,
+`ai/LlamaCppMemoirEngine.kt` (`loadSharedModel`), `core/MemoirStudio.kt`
+(shared-store operations), `ui/PersonaSettingsScreen.kt` (Shared Model
+Folder card), `ui/MemoirViewModel.kt`, `MainActivity.kt` (SAF tree picker).
+
+## D1. First-run setup + persistent grant (Moto G 2025)
+
+1. Fresh install (or Clear storage). Open Settings → Shared Model Folder.
+2. Tap "Set up shared model folder". Pick **Documents** in the system
+   folder picker.
+3. Accept: a hidden `.Sovereign_GGUFs` folder appears under Documents
+   (check with a file manager that shows hidden files, or `adb shell ls
+   /sdcard/Documents/.Sovereign_GGUFs`).
+4. Kill the app (swipe away) and reopen. Settings still shows
+   `Documents/.Sovereign_GGUFs` — the grant persisted across restart.
+5. Repeat with an app that already created the folder (HuntingDog /
+   LexiForge, once they land their integrations): the second app must
+   **adopt** the same folder, never create a second `.Sovereign_GGUFs`.
+
+Accept: one folder, grant survives restart, second app adopts.
+
+## D2. Real fd-path load + short generation (Moto G 2025)
+
+Precondition: the catalog model `qwen2.5-0.5b-instruct-q4_k_m.gguf` is in
+the shared folder — either downloaded in-app (D4) or placed there by
+another Sovereign app.
+
+1. Settings → Shared Model Folder → the model lists as verified with
+   `MOSTLY_Q4_K_M · 0.5B params`.
+2. Tap **Load**. The engine status (Resident Engine card) shows
+   `Qwen2.5 0.5B Instruct · Q4_K_M`, model loaded.
+3. Run one interview turn (voice or text) and confirm a native turn
+   completes (status shows `last turn … tok/s`, not a deterministic
+   fallback reason).
+4. After the load, verify no copy exists in app-private storage:
+   `adb shell "ls -R /data/data/com.sovereign.memoirforge/files/models"` —
+   the directory must be empty or absent, and no `.gguf` may exist
+   anywhere under `/data/data/com.sovereign.memoirforge/` except a legacy
+   model the user declined to migrate.
+5. Unload (app trim / force-stop path) and confirm the fd is released
+   (no fd leak across repeated load/unload cycles — `adb shell ls -l
+   /proc/<pid>/fd | grep Sovereign` while loaded shows one fd; after
+   unload it is gone).
+
+Accept: native generation runs from the shared folder via the fd path;
+no app-private copy exists after load.
+
+## D3. Migration of a legacy private model (Moto G 2025)
+
+Precondition: a build predating the shared store with the catalog model
+imported into private storage (`files/models/qwen2.5-0.5b-instruct-q4_k_m.gguf`).
+
+1. Update to this build. Set up the shared folder (D1).
+2. Settings shows the migration candidate `qwen2.5-0.5b-instruct-q4_k_m.gguf`
+   with a **Move** button. Tap it.
+3. Accept: the file appears in `.Sovereign_GGUFs/` with a `models.json`
+   entry, the private copy is deleted, and the model loads from the
+   shared folder on next launch.
+4. The candidate never reappears (moved marker) — not on relaunch, not
+   after a rescan.
+5. Decline path: on a second device, tap nothing (leave the candidate);
+   the app keeps using the legacy private file and asks again only after
+   the next app update, not on every launch.
+
+Accept: copy + verify + delete, once, never re-prompted; decline keeps
+the legacy file usable.
+
+## D4. Real catalog download (Moto G 2025, network required)
+
+1. Empty shared folder. Settings shows the suggestion
+   "Qwen2.5 0.5B … smallest approved model that fits" with a Download button.
+2. Tap Download. Progress shows; on completion the model lists as verified
+   with a `models.json` entry (`added_by: com.sovereign.memoirforge`,
+   `verified_at` set).
+3. Tamper leg (laptop): download the file, flip one byte in the temp copy
+   before install — the install must refuse and leave no file in the
+   shared folder. (The unit test covers the same path on the JVM with a
+   synthetic stream; this leg proves it against the real host.)
+4. Cancel leg: cancel mid-download — no partial file in the shared folder.
+
+Accept: verified download lands with an index entry; tamper/cancel leave
+nothing behind.
+
+## D5. Grant loss re-prompts (Moto G 2025)
+
+1. With the folder set up, revoke the grant: Settings → Apps → MemoirForge
+   → Permissions → Files and media → revoke, or remove the app from the
+   folder's access in the Files app.
+2. Reopen MemoirForge → Settings. The card must show "The shared folder
+   permission was lost. Pick the folder again" with a re-pick button.
+3. The app must NOT silently download a model into private storage while
+   the grant is lost (tap Download with no grant: it refuses with
+   "Pick the shared model folder first").
+4. Re-pick Documents: the same `.Sovereign_GGUFs` is adopted with its
+   models intact.
+
+Accept: grant loss is visible and re-prompts; no silent private download.
+
+## D6. Suggester on the Moto G (4 GB)
+
+With the shared folder holding a Qwen3.5-0.8B file (placed by another
+Sovereign app) and no 0.5B file, the suggestion must name the 0.8B model
+as present-and-fitting. With only a 3B+ file present, the suggestion must
+be "No known model fits" — never a 3B+ recommendation on this device.
+(LFM3-1.7B, when present, is suggested: ~1.07 GB fits the 1.1 GB tier
+ceiling. The JVM `ModelSuggesterTest` pins all three cases.)
+
+## Open decisions (Glenn's — not decided here)
+
+- **Catalog model**: this build keeps the existing approved catalog model
+  **Qwen2.5-0.5B Instruct** (`qwen2.5-0.5b-instruct-q4_k_m.gguf`,
+  491,400,032 bytes, SHA-256 pinned in `ModelCatalog`). The shared spec's
+  §6 names Qwen3.5-0.8B / LFM3-1.7B as the cross-repo recommendations; those
+  models are visible, verifiable, and loadable through the scanner when
+  another Sovereign app places them in the shared folder, and the
+  suggester will recommend a present verified 0.8B/1.7B file that fits —
+  but adopting Qwen3.5-0.8B as *this app's* default catalog model (new
+  size + SHA-256 + download URL, none of which are invented here) is
+  Glenn's call.
+- **Download resume**: HTTP Range resume is implemented
+  (`SharedGgufDownloader`); the resume-against-a-real-host leg is part of
+  D4 rather than CI (no network in unit tests).
+- **Two folders**: if the user picks a different parent in each app, two
+  `.Sovereign_GGUFs` folders result. The onboarding copy names Documents
+  as the canonical parent to keep all five apps on the same one (known
+  limitation, spec v1 §10).
