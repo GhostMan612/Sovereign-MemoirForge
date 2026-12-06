@@ -5,6 +5,7 @@ package com.sovereign.memoirforge.editor
 
 import com.sovereign.memoirforge.TestVault
 import com.sovereign.memoirforge.data.*
+import kotlin.system.measureTimeMillis
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -127,6 +128,100 @@ class MemoirExporterTest {
     @Test fun blankPseudonymsNeverReplaceRealNames() {
         vault.memoir.upsertEntity(EntityType.PERSON, "Mary", "")
         assertEquals("Mary stayed.", PseudonymSubstitutor(vault.memoir.entities()).apply("Mary stayed."))
+    }
+
+    // R-19: `-` and `_` are word characters for the substitution boundary, so a compound
+    // name is never half-substituted — but the bare name on its own still substitutes.
+    @Test fun hyphenAndUnderscoreBoundariesDoNotHalfSubstituteCompoundNames() {
+        vault.memoir.upsertEntity(EntityType.PERSON, "Mary", "Jack")
+        val substituted = PseudonymSubstitutor(vault.memoir.entities()).apply(
+            "Mary-Jane stayed. Mary_Jane stayed. Mary stayed."
+        )
+        assertEquals("Mary-Jane stayed. Mary_Jane stayed. Jack stayed.", substituted)
+    }
+
+    @Test fun hyphenatedEntityNameSubstitutesAsAWholeButNotItsPrefix() {
+        val whole = PseudonymSubstitutor(
+            listOf(Entity(1, EntityType.PERSON, "Anne-Marie", "Annie", "", "")))
+        assertEquals("Annie arrived.", whole.apply("Anne-Marie arrived."))
+        val prefix = PseudonymSubstitutor(
+            listOf(Entity(2, EntityType.PERSON, "Anne", "Annie", "", "")))
+        assertEquals("Anne-Marie arrived.", prefix.apply("Anne-Marie arrived."))
+        assertEquals("Annie arrived.", prefix.apply("Anne arrived."))
+    }
+
+    // R-21: the per-match lookup is a map get, not a linear scan — 200 entities over a
+    // large scene must finish well inside a generous bound.
+    @Test fun entityLookupStaysFastOverManyEntities() {
+        val entities = (1..200).map {
+            Entity(it.toLong(), EntityType.PERSON, "Person$it", "Alias$it", "", "")
+        }
+        val substitutor = PseudonymSubstitutor(entities)
+        val text = buildString {
+            repeat(500) { append("Person1 met Person150 and Person200 at the market. ") }
+        }
+        var result = ""
+        val elapsed = measureTimeMillis { result = substitutor.apply(text) }
+        assertTrue(result.contains("Alias1 met Alias150 and Alias200 at the market."))
+        assertTrue("Substitution took ${elapsed}ms", elapsed < 10_000)
+    }
+
+    // R-23: open loops are excluded by default and, when enabled, listed in priority order.
+    @Test fun openLoopsAreExcludedFromExportByDefault() {
+        val snapshot = VaultSnapshot(
+            chapters = listOf(Chapter(1, 0, "Early years", "", "")),
+            scenes = listOf(Scene(1, 1, "Garage morning", 1990, 1990, "Oil on the floor.", emptyList(), 0)),
+            openLoops = listOf(OpenLoop(1, "Which winter was it?", "recall", 2, null, 0))
+        )
+        val markdown = MemoirExporter.export(snapshot, MemoirExportRequest("Our Story"), exportedAt = 0L)
+        assertFalse(markdown.contains("Open Questions"))
+        assertFalse(markdown.contains("Which winter was it?"))
+    }
+
+    @Test fun enabledOpenLoopsExportListsThemInPriorityOrder() {
+        val snapshot = VaultSnapshot(
+            chapters = listOf(Chapter(1, 0, "Early years", "", "")),
+            scenes = listOf(Scene(1, 1, "Garage morning", 1990, 1990, "Oil on the floor.", emptyList(), 0)),
+            openLoops = listOf(
+                OpenLoop(1, "Which winter was it?", "recall", 2, null, 0),
+                OpenLoop(2, "Who owned the garage?", "timeline", 1, null, 0),
+                OpenLoop(3, "Where did the key go?", "recall", 3, null, 0)
+            )
+        )
+        val markdown = MemoirExporter.export(
+            snapshot, MemoirExportRequest("Our Story", includeOpenLoops = true), exportedAt = 0L)
+        assertTrue(markdown.contains("## Appendix · Open Questions"))
+        val first = markdown.indexOf("Who owned the garage?")
+        val second = markdown.indexOf("Which winter was it?")
+        val third = markdown.indexOf("Where did the key go?")
+        assertTrue(first in 0 until second)
+        assertTrue(second in 0 until third)
+        assertTrue(markdown.contains("- Who owned the garage? (Priority 1 · timeline)"))
+        assertTrue(markdown.contains("- Which winter was it? (Priority 2 · recall)"))
+        assertTrue(markdown.contains("- Where did the key go? (Priority 3 · recall)"))
+        // An enabled export with no open loops renders no section at all.
+        val empty = MemoirExporter.export(
+            snapshot.copy(openLoops = emptyList()),
+            MemoirExportRequest("Our Story", includeOpenLoops = true), exportedAt = 0L)
+        assertFalse(empty.contains("Open Questions"))
+    }
+
+    @Test fun openLoopsSectionSitsBetweenAppendixAndFooter() {
+        val source = source("John Doe met Mary in the garage.")
+        val chapter = vault.memoir.createChapter("Early years", "1990s", "A beginning.")
+        vault.memoir.createScene("Garage morning", "John Doe opened the garage.", listOf(source),
+            chapter, 1990, 1991)
+        vault.memoir.createOpenLoop("Which winter was it?", "recall", 2)
+        val markdown = MemoirExporter.export(
+            vault.memoir.snapshot(),
+            MemoirExportRequest("Our Story", includeAppendix = true, includeOpenLoops = true),
+            exportedAt = 0L
+        )
+        assertTrue(markdown.indexOf("## Appendix · Verbatim Sources") <
+            markdown.indexOf("## Appendix · Open Questions"))
+        assertTrue(markdown.indexOf("## Appendix · Open Questions") <
+            markdown.indexOf("*Exported "))
+        assertTrue(markdown.contains("- Which winter was it? (Priority 2 · recall)"))
     }
 
     private fun source(text: String, confidence: Confidence = Confidence.VERIFIED): Long {

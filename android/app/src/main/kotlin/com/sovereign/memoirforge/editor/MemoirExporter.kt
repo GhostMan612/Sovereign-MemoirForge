@@ -8,6 +8,7 @@ import com.sovereign.memoirforge.data.Confidence
 import com.sovereign.memoirforge.data.Entity
 import com.sovereign.memoirforge.data.EntityType
 import com.sovereign.memoirforge.data.MemoirExportRequest
+import com.sovereign.memoirforge.data.OpenLoop
 import com.sovereign.memoirforge.data.Scene
 import com.sovereign.memoirforge.data.Utterance
 import com.sovereign.memoirforge.data.VaultSnapshot
@@ -25,15 +26,21 @@ class PseudonymSubstitutor(entities: List<Entity>) {
                 .thenBy { it.id }
         )
         .distinctBy { it.realName.lowercase(Locale.ROOT) }
+    // O(1) lookup per match (R-21): the alternation regex already finds the candidate span,
+    // so the per-match scan is a map get, not a linear sweep over every entity.
+    private val lookup = replacements.associateBy { it.realName.lowercase(Locale.ROOT) }
     private val pattern = replacements.takeIf { it.isNotEmpty() }?.let { ordered ->
-        Regex("(?<![\\p{L}\\p{N}])(" + ordered.joinToString("|") { Regex.escape(it.realName) } +
-            ")(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+        // `-` and `_` count as word characters for the boundary (R-19): "Mary-Jane" and
+        // "Mary_Jane" are compound names, not a bare "Mary" followed by a separator, so a
+        // "Mary" entity must not half-substitute them.
+        Regex("(?<![\\p{L}\\p{N}_-])(" + ordered.joinToString("|") { Regex.escape(it.realName) } +
+            ")(?![\\p{L}\\p{N}_-])", RegexOption.IGNORE_CASE)
     }
 
     fun apply(text: String): String {
         val regex = pattern ?: return text
         return regex.replace(text) { match ->
-            val entity = replacements.firstOrNull { it.realName.equals(match.value, ignoreCase = true) }
+            val entity = lookup[match.value.lowercase(Locale.ROOT)]
             if (entity == null) match.value else preserveCase(match.value, entity.pseudonym)
         }
     }
@@ -94,6 +101,7 @@ object MemoirExporter {
             }
         }
         if (request.includeAppendix) appendAppendix(body, includedScenes, snapshot.utterances, ::rendered)
+        if (request.includeOpenLoops) appendOpenLoops(body, snapshot.openLoops, ::rendered)
         if (request.includeMetadata) {
             body.append("\n---\n\n*Exported ")
                 .append(Instant.ofEpochMilli(exportedAt).atZone(ZoneOffset.UTC).format(timestampFormat))
@@ -138,6 +146,20 @@ object MemoirExporter {
                     .append(" · utterance #").append(source.id).append("\n\n")
             }
         }
+    }
+
+    // R-23: open loops are optional back matter, off by default — a printed memoir should not
+    // silently present a resolved narrative while the vault knows which questions are still open.
+    // Ordered by priority (1 first), then creation order, mirroring MemoirDatabase.openLoops().
+    private fun appendOpenLoops(body: StringBuilder, loops: List<OpenLoop>, rendered: (String) -> String) {
+        val ordered = loops.sortedWith(compareBy<OpenLoop> { it.priority }.thenBy { it.createdAt }.thenBy { it.id })
+        if (ordered.isEmpty()) return
+        body.append("\n---\n\n## Appendix · Open Questions\n\n")
+        ordered.forEach { loop ->
+            body.append("- ").append(rendered(loop.question)).append(" (Priority ").append(loop.priority)
+                .append(" · ").append(loop.topicTag).append(")\n")
+        }
+        body.append("\n")
     }
 
     private fun confidenceTags(scenes: List<Scene>, utterances: List<Utterance>): String {
