@@ -1,4 +1,5 @@
-#!/usr/bin/env python3
+# As Above, So Below. As Within, So Without.
+# The Future Dictates the Past and the Past is Always Present.
 """Record a QA run under QA D15 (one JSON file per run).
 
 Writes docs/qa/runs/<date>_<sha>.json with exactly the v1.2 M15 fields,
