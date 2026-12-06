@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 
 class MemoirApplication : Application() {
     private var studio: MemoirStudio? = null
+    private var lexical: LexicalRefDatabase? = null
     private val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onTrimMemory(level: Int) {
@@ -51,7 +52,8 @@ class MemoirApplication : Application() {
             FileOutputStream(staging).use { it.write(seedBytes); it.fd.sync() }
             Files.move(staging.toPath(), reference.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         }
-        val lexical = LexicalRefDatabase(BundledSqlConnection(reference, readOnly = true))
+        val lexicalDb = LexicalRefDatabase(BundledSqlConnection(reference, readOnly = true))
+        lexical = lexicalDb
         try {
             val memoir = MemoirDatabase(BundledSqlConnection(getDatabasePath("memoir.db")),
                 assets.open("schema/memoir_v1.sql").bufferedReader().use { it.readText() })
@@ -60,19 +62,40 @@ class MemoirApplication : Application() {
                     assets.open("persona_templates/${it.fileName}").bufferedReader().use { reader -> reader.readText() }
                 }
                 val models = ModelStorageManager(File(filesDir, "models"))
-                val deterministic = DeterministicInterviewerEngine(memoir, lexical)
+                val deterministic = DeterministicInterviewerEngine(memoir, lexicalDb)
                 val schema = assets.open("interviewer_actions_schema.json").bufferedReader().use { it.readText() }
                 val engine = LlamaCppMemoirEngine(JniMemoirBridge(), deterministic,
                     AndroidDeviceConditions(this), models, schema)
-                return MemoirStudio(memoir, lexical, persona, engine, models, AndroidDeviceConditions(this))
+                return MemoirStudio(memoir, lexicalDb, persona, engine, models, AndroidDeviceConditions(this))
                     .also { studio = it }
             } catch (failure: Exception) {
                 memoir.close()
                 throw failure
             }
         } catch (failure: Exception) {
-            lexical.close()
+            lexicalDb.close()
+            lexical = null
             throw failure
         }
+    }
+
+    /**
+     * Quiesce entry point (BR-02). Closes the cached studio (draining its
+     * operation mutex, requiring the orb IDLE) and the lexical reference it
+     * was built with, then nulls both so a later openStudio() rebuilds from
+     * the files on disk — including a swapped memoir.db. Throws when the
+     * studio cannot be closed (orb busy); the cached studio stays live so
+     * the caller can retry after the turn finishes.
+     *
+     * Single-owner contract: only the MemoirViewModel session job calls
+     * openStudio()/closeStudio(), never concurrently, so no lock is held
+     * across the suspending close.
+     */
+    suspend fun closeStudio() {
+        val current = studio ?: return
+        current.close()
+        runCatching { lexical?.close() }
+        studio = null
+        lexical = null
     }
 }
