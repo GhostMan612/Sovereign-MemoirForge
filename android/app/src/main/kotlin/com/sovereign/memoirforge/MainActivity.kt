@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         pendingIncludeOpenLoops
                     ) else null
                     hasPendingExport = false
-                    if (uri != null && request != null) model.export(request, uri)
+                    if (uri != null && request != null) model.export(request, uri, newlyCreated = true)
                     else if (uri != null) model.run { reportError("The export request was lost. Please export again.") }
                 }
                 fun startVoice(handsFree: Boolean = false) {

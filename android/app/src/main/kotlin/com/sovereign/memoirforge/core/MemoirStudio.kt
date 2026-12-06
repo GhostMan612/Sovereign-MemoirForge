@@ -11,10 +11,19 @@ import com.sovereign.memoirforge.ai.MemoirLlmEngine
 import com.sovereign.memoirforge.ai.ModelStorageManager
 import com.sovereign.memoirforge.data.*
 import com.sovereign.memoirforge.editor.MemoirExporter
+import com.sovereign.memoirforge.editor.TrailingNewlineTrimmingAppendable
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.persona.PersonaStore
 import com.sovereign.memoirforge.voice.*
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStreamWriter
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +49,11 @@ data class StudioState(
     val engine: EngineStatus = EngineStatus(),
     val error: String? = null
 )
+
+// P2 (R-06): a write-phase export failure — the destination may hold a partial file.
+// Render-phase failures surface as plain exceptions; only this type means
+// "the file may be incomplete", so the UI can word it differently.
+class ExportWriteException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 class MemoirStudio(
     private val memoir: MemoirDatabase,
@@ -243,11 +257,92 @@ class MemoirStudio(
         memoir.updateScene(memoir.scenes().single { it.id == id }.copy(title = title, polishedMd = markdown))
     }
 
-    suspend fun writeExport(request: MemoirExportRequest, write: (String) -> Unit) = operation(refreshVault = false) {
-        val markdown = MemoirExporter.export(memoir.snapshot(), request)
-        write(markdown)
-        _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
-            "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
+    suspend fun writeExport(request: MemoirExportRequest, cacheDir: File, write: (File) -> Unit) =
+        operation(refreshVault = false) {
+            // Render phase: any failure here means the user file was never touched.
+            val markdown = MemoirExporter.export(memoir.snapshot(), request)
+            val bytes = markdown.toByteArray(Charsets.UTF_8)
+            val expectedSha = bytes.sha256Hex()
+            val staging = stageExport(cacheDir) { out -> out.write(bytes) }
+            try {
+                require(staging.length() == bytes.size.toLong()) {
+                    "Export staging file is ${staging.length()} bytes, expected ${bytes.size}"
+                }
+                require(staging.sha256Hex() == expectedSha) {
+                    "Export staging file failed SHA-256 verification"
+                }
+                deliverStaged(staging, write)
+            } finally {
+                staging.delete()
+            }
+            _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
+                "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
+        }
+
+    // P12 (R-20): streaming twin of writeExport. Renders chapter-by-chapter straight
+    // into the staging file — the whole document never exists as one String — then
+    // delivers the verified staging file the same way. Output bytes are identical to
+    // writeExport for the same input. The UI keeps the writeExport path for now; this
+    // is the bounded-RAM path for large vaults when the UI switches to it.
+    suspend fun writeExportStreaming(request: MemoirExportRequest, cacheDir: File, write: (File) -> Unit) =
+        operation(refreshVault = false) {
+            val staging = stageExport(cacheDir) { out ->
+                val writer = OutputStreamWriter(out, Charsets.UTF_8)
+                val trimming = TrailingNewlineTrimmingAppendable(writer)
+                MemoirExporter.exportTo(trimming, memoir.snapshot(), request)
+                trimming.finish()
+                writer.flush()
+            }
+            try {
+                deliverStaged(staging, write)
+            } finally {
+                staging.delete()
+            }
+            _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
+                "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
+        }
+
+    // P2 (R-04): render to an app-cache staging file (cacheDir/export-<uuid>.tmp),
+    // fsync, and verify it ends with a newline — before the first byte reaches the
+    // user URI. SAF offers no cross-provider atomic rename, so the honest guarantee
+    // is "verified bytes in a staging file before the first SAF byte, staging file
+    // retained for retry" (the handbook's own Pack 2 prescription, and the pattern
+    // already used by ModelStorageManager / PersonaStore / MemoirApplication).
+    // The staging file is deleted by the caller in a finally block; this helper
+    // deletes it itself if staging itself fails.
+    private fun stageExport(cacheDir: File, render: (FileOutputStream) -> Unit): File {
+        val staging = File(cacheDir, "export-${UUID.randomUUID()}.tmp")
+        try {
+            FileOutputStream(staging).use { out ->
+                render(out)
+                out.flush()
+                out.fd.sync()
+            }
+            RandomAccessFile(staging, "r").use { staged ->
+                require(staged.length() > 0) { "Export produced an empty staging file" }
+                staged.seek(staged.length() - 1)
+                require(staged.read() == '\n'.code) { "Export staging file does not end with a newline" }
+            }
+            return staging
+        } catch (failure: Exception) {
+            staging.delete()
+            throw failure
+        }
+    }
+
+    // P2 (R-06): write-phase failures are distinguished from render-phase failures.
+    // A render failure means the user file was never touched; a write failure means
+    // it may hold a partial export, so the message says so and no success reply is set.
+    // Cancellation is never reworded or swallowed.
+    private fun deliverStaged(staging: File, write: (File) -> Unit) {
+        try {
+            write(staging)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: IOException) {
+            throw ExportWriteException(
+                "Export did not complete — the file may be incomplete. Please export again.", failure)
+        }
     }
 
     suspend fun deleteChapter(id: Long) = operation { memoir.deleteChapter(id) }
@@ -295,3 +390,21 @@ class MemoirStudio(
         _state.value = _state.value.copy(orb = next)
     }
 }
+
+// SHA-256 helpers for export staging verification (P2, R-04). Hex encoding matches
+// ModelStorageManager: lowercase, two digits per byte, no locale dependence.
+private fun ByteArray.sha256Hex(): String =
+    MessageDigest.getInstance("SHA-256").digest(this).toHex()
+
+private fun File.sha256Hex(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(this).use { input ->
+        val buffer = ByteArray(8192)
+        var read: Int
+        while (input.read(buffer).also { read = it } >= 0) digest.update(buffer, 0, read)
+    }
+    return digest.digest().toHex()
+}
+
+private fun ByteArray.toHex(): String =
+    joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
