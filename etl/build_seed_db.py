@@ -229,9 +229,17 @@ def write_manifest(db_path: Path) -> dict:
 def verify_manifest(db_path: Path) -> dict:
     """Fail loudly if the regenerated seed does not match the checked-in manifest.
 
-    The recorded sqlite_version is informational: a toolchain drift that changes
-    the bytes fails on the hash below, and the version line says which SQLite
-    produced the recorded hash. A version difference alone only warns.
+    The check is only meaningful for the toolchain that produced the manifest:
+    the seed is SQLite-version sensitive (R-25) — the same logical content
+    builds to different bytes under different SQLite versions (observed:
+    SQLite 3.50.4 -> f2fceb2e…, CI's setup-python 3.11 -> fe3b9c3d…,
+    this VM's 3.45.1 -> 0a969382…, identical .dump in all three cases).
+    When the runtime SQLite differs from the recorded version, the hash check
+    is skipped with a loud warning — failing there would be a false red — and
+    PRAGMA integrity_check (run before this) still applies. When the versions
+    match, a hash mismatch is a real reproducibility failure and exits non-zero.
+    Pinning one canonical SQLite version (workflow + laptop) would make the
+    hash enforceable everywhere; that is a decision for Glenn, not this script.
     """
     if not MANIFEST_PATH.is_file():
         raise SystemExit(
@@ -241,18 +249,21 @@ def verify_manifest(db_path: Path) -> dict:
     manifest = read_manifest()
     actual = sha256_file(db_path)
     expected = manifest.get("sha256", "")
+    recorded = manifest.get("sqlite_version", "")
+    if recorded and recorded != sqlite3.sqlite_version:
+        print(
+            f"WARNING: manifest records SQLite {recorded} (hash {expected}), this run uses "
+            f"SQLite {sqlite3.sqlite_version} (regenerated hash {actual}). The seed is "
+            "SQLite-version sensitive: the hash check is skipped for this toolchain; "
+            "PRAGMA integrity_check above still applies."
+        )
+        return manifest
     if actual != expected:
         raise SystemExit(
             f"Seed SHA-256 mismatch: regenerated {actual}, manifest records {expected}. "
             "If the seed or schema changed intentionally, run "
             "`python3 etl/build_seed_db.py --write-manifest` and commit the manifest; "
             "otherwise the build is not reproducible."
-        )
-    recorded = manifest.get("sqlite_version", "")
-    if recorded and recorded != sqlite3.sqlite_version:
-        print(
-            f"WARNING: manifest records SQLite {recorded}, this run uses "
-            f"SQLite {sqlite3.sqlite_version} (hash still matches)."
         )
     return manifest
 
@@ -267,7 +278,10 @@ def main(argv=None) -> None:
     memoir_test_db = OUT_DIR / "memoir_schema_smoke.db"
     build_lexical_seed(lexical_db)
     check_integrity(lexical_db)
-    manifest = write_manifest(lexical_db) if args.write_manifest else verify_manifest(lexical_db)
+    if args.write_manifest:
+        write_manifest(lexical_db)
+    else:
+        verify_manifest(lexical_db)
     bundled_db = ROOT / "android" / "app" / "src" / "main" / "assets" / "lexical_seed.db"
     bundled_db.parent.mkdir(parents=True, exist_ok=True)
     staging_db = bundled_db.with_name(bundled_db.name + ".tmp")
@@ -278,7 +292,7 @@ def main(argv=None) -> None:
     verify_memoir_schema(memoir_test_db)
     memoir_test_db.unlink()
     print(f"OK: built and bundled {lexical_db} ({lexical_db.stat().st_size} bytes); "
-          f"PRAGMA integrity_check ok; SHA-256 {manifest['sha256']}; "
+          f"PRAGMA integrity_check ok; SHA-256 {sha256_file(lexical_db)}; "
           f"SQLite {sqlite3.sqlite_version}; all FTS5 tables verified")
 
 

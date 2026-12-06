@@ -18,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -114,6 +115,40 @@ class BuildSeedDbTest(unittest.TestCase):
         manifest = build_seed_db.read_manifest()
         self.assertEqual(manifest.get("sha256"), _sha256(asset))
         self.assertEqual(int(manifest.get("bytes", "0")), asset.stat().st_size)
+
+    def test_verify_manifest_is_version_conditioned(self):
+        # R-25: the hash is only enforceable for the toolchain that produced it.
+        db_path = self.dir / "lexical_seed.db"
+        build_seed_db.build_lexical_seed(db_path)
+        manifest_path = self.dir / "lexical_seed.sha256"
+        wrong_hash = "0" * 64
+
+        # A different SQLite version: hash mismatch warns but does not fail.
+        manifest_path.write_text(
+            f"sha256: {wrong_hash}\nsqlite_version: 0.0.0\nfile: lexical_seed.db\nbytes: 1\n",
+            encoding="utf-8",
+        )
+        with unittest.mock.patch.object(build_seed_db, "MANIFEST_PATH", manifest_path):
+            self.assertEqual("0.0.0", build_seed_db.verify_manifest(db_path)["sqlite_version"])
+
+        # The recorded SQLite version: the same wrong hash is a hard failure.
+        manifest_path.write_text(
+            f"sha256: {wrong_hash}\nsqlite_version: {sqlite3.sqlite_version}\n"
+            "file: lexical_seed.db\nbytes: 1\n",
+            encoding="utf-8",
+        )
+        with unittest.mock.patch.object(build_seed_db, "MANIFEST_PATH", manifest_path):
+            with self.assertRaises(SystemExit):
+                build_seed_db.verify_manifest(db_path)
+
+        # The recorded version with the right hash passes.
+        manifest_path.write_text(
+            f"sha256: {_sha256(db_path)}\nsqlite_version: {sqlite3.sqlite_version}\n"
+            f"file: lexical_seed.db\nbytes: {db_path.stat().st_size}\n",
+            encoding="utf-8",
+        )
+        with unittest.mock.patch.object(build_seed_db, "MANIFEST_PATH", manifest_path):
+            self.assertEqual(_sha256(db_path), build_seed_db.verify_manifest(db_path)["sha256"])
 
 
 if __name__ == "__main__":
