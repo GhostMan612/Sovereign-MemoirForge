@@ -75,7 +75,7 @@ class BenchmarkActivity : Activity() {
     }
 
     private suspend fun benchmark(): String {
-        val spec = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT
+        val spec = ModelCatalog.default
         val manager = ModelStorageManager(File(filesDir, "models"))
         val source = File(getExternalFilesDir(null), "wo003-model.gguf")
         val report = JSONObject()

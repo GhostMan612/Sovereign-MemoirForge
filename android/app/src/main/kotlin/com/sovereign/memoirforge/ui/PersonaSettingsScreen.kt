@@ -92,7 +92,7 @@ fun PersonaSettingsScreen(
                         enabled = !state.loading && state.orb == OrbState.IDLE) {
                         Text("Import approved GGUF")
                     }
-                    val approved = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT
+                    val approved = ModelCatalog.default
                     Text("${approved.displayName} · ${approved.license} · ${approved.sizeBytes} bytes",
                         style = MaterialTheme.typography.bodySmall)
                     Text("Import verifies GGUF magic, exact size, and SHA-256 before an atomic move into private storage.",

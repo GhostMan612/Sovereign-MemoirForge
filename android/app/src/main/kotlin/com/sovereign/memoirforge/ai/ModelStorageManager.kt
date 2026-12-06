@@ -27,6 +27,29 @@ data class ApprovedModel(
 )
 
 object ModelCatalog {
+    /**
+     * Default catalog model (Glenn's call, 6 Dec 2026). Pinned to the
+     * bartowski community build — Qwen ships SafeTensors only, so there is
+     * no publisher GGUF to pin. File, size, and SHA-256 verified live from
+     * the HuggingFace tree API + file resolve endpoint, 6 Dec 2026:
+     * bartowski/Qwen_Qwen3.5-0.8B-GGUF, Qwen_Qwen3.5-0.8B-Q4_K_M.gguf,
+     * 579,615,840 bytes, LFS oid fb044e93…d9526, repo commit
+     * f36b1ea49a332ede8fe5f389bbf5b3575ef71f48. imatrix Q4_K_M.
+     * general.architecture in the file header is "qwen35".
+     */
+    val QWEN_3_5_0_8B = ApprovedModel(
+        id = "qwen3.5-0.8b-q4_k_m",
+        displayName = "Qwen3.5 0.8B · Q4_K_M",
+        fileName = "Qwen_Qwen3.5-0.8B-Q4_K_M.gguf",
+        sizeBytes = 579_615_840L,
+        sha256 = "fb044e93939a70469c905781334f5de1e6c8b608ced6cbc8c9249bd4127d9526",
+        license = "Apache-2.0",
+        sourceRevision = "f36b1ea49a332ede8fe5f389bbf5b3575ef71f48",
+        downloadUrl = "https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/resolve/main/Qwen_Qwen3.5-0.8B-Q4_K_M.gguf",
+        paramsB = 0.8,
+        quantFileType = 15 // MOSTLY_Q4_K_M
+    )
+
     val QWEN_2_5_0_5B_INSTRUCT = ApprovedModel(
         id = "qwen2.5-0.5b-instruct-q4_k_m",
         displayName = "Qwen2.5 0.5B Instruct · Q4_K_M",
@@ -40,7 +63,11 @@ object ModelCatalog {
         quantFileType = 15 // MOSTLY_Q4_K_M
     )
 
-    val approved: List<ApprovedModel> = listOf(QWEN_2_5_0_5B_INSTRUCT)
+    /** Default first: Qwen3.5-0.8B. Qwen2.5-0.5B stays approved, not default. */
+    val approved: List<ApprovedModel> = listOf(QWEN_3_5_0_8B, QWEN_2_5_0_5B_INSTRUCT)
+
+    /** The default catalog model: the first entry of [approved]. */
+    val default: ApprovedModel get() = approved.first()
 }
 
 data class InstalledModel(
@@ -54,7 +81,7 @@ class ModelStorageManager(private val directory: File) {
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create the private model directory" }
     }
 
-    fun installed(spec: ApprovedModel = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT): InstalledModel? {
+    fun installed(spec: ApprovedModel = ModelCatalog.default): InstalledModel? {
         val target = File(directory, spec.fileName)
         val metadata = File(directory, sidecarName(spec))
         if (!target.isFile || target.length() != spec.sizeBytes || !metadata.isFile) return null
@@ -69,7 +96,7 @@ class ModelStorageManager(private val directory: File) {
         return candidate
     }
 
-    fun import(source: InputStream, spec: ApprovedModel = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT): InstalledModel {
+    fun import(source: InputStream, spec: ApprovedModel = ModelCatalog.default): InstalledModel {
         require(spec.sizeBytes in 1..MAX_MODEL_BYTES) { "The approved model size exceeds compact storage" }
         require(spec.sha256.matches(Regex("[0-9a-f]{64}"))) { "The approved model needs a lowercase SHA-256" }
         val target = File(directory, spec.fileName)
