@@ -308,4 +308,76 @@ class MemoirStudioTest {
             if (written >= afterBytes) throw IOException("Injected mid-copy fault")
         }
     }
+
+    @Test fun closeWhileOrbBusyRefusesAndStudioStaysUsable() = runTest {
+        studio.initialize()
+        studio.beginListening()
+        assertEquals(OrbState.LISTENING, studio.state.value.orb)
+        val refusal = runCatching { studio.close() }.exceptionOrNull()
+        assertTrue(refusal is IllegalStateException)
+        assertTrue(refusal?.message?.contains("Finish the current turn") == true)
+        studio.submit("The garage smelled of oil.")
+        assertNull(studio.state.value.error)
+        assertEquals(OrbState.IDLE, studio.state.value.orb)
+        studio.close()
+        // close() closes the memoir connection (BR-02 quiesce), so durability
+        // is verified by reopening the file, not by reading the closed handle.
+        reopenedMemoir().use { reopened ->
+            assertTrue(reopened.utterances().any { it.verbatimText == "The garage smelled of oil." })
+        }
+    }
+
+    @Test fun closeLosesNoWritesAndLaterOperationsFailClosed() = runTest {
+        studio.initialize()
+        studio.newSession("Porch")
+        studio.submit("The garage smelled of oil.")
+        assertNull(studio.state.value.error)
+        studio.close()
+        studio.close()
+        reopenedMemoir().use { reopened ->
+            assertEquals(1, reopened.utterances().count { it.speaker == Speaker.USER })
+        }
+        studio.submit("Too late.")
+        assertEquals("The studio is closed", studio.state.value.error)
+    }
+
+    /**
+     * Reopens the vault file with a fresh connection. studio.close() closes
+     * the memoir connection (BR-02 quiesce: the WAL is checkpointed and the
+     * file is safe to copy/swap), so post-close durability checks must read
+     * through a reopened database, never through the closed handle.
+     */
+    private fun reopenedMemoir(): MemoirDatabase {
+        val schema = java.io.File(com.sovereign.memoirforge.repositoryRoot, "schema/memoir_v1.sql").readText()
+        return MemoirDatabase(com.sovereign.memoirforge.JdbcSqlConnection(vault.file), schema)
+    }
+
+    @Test fun closeThenSwappedFileIsReadOnReopen() = runTest {
+        studio.initialize()
+        studio.newSession("Original")
+        studio.submit("The original garage.")
+        studio.close()
+
+        val otherDir = java.io.File(temporary.root, "other").apply { mkdirs() }
+        val other = TestVault(otherDir)
+        try {
+            val otherSession = other.memoir.createSession("Swapped", GrillingPreset.SENSORY)
+            other.memoir.appendUtterance(otherSession, "The swapped garage.")
+        } finally {
+            other.close()
+        }
+        java.nio.file.Files.copy(other.file.toPath(), vault.file.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
+        val schema = java.io.File(com.sovereign.memoirforge.repositoryRoot, "schema/memoir_v1.sql").readText()
+        MemoirDatabase(com.sovereign.memoirforge.JdbcSqlConnection(vault.file), schema).use { reopened ->
+            val reopenedStudio = MemoirStudio(reopened, vault.lexical, vault.persona,
+                DeterministicInterviewerEngine(reopened, vault.lexical))
+            reopenedStudio.initialize()
+            assertNull(reopenedStudio.state.value.error)
+            val utterances = reopenedStudio.state.value.vault.utterances
+            assertEquals(listOf("The swapped garage."), utterances.map { it.verbatimText })
+            reopenedStudio.close()
+        }
+    }
 }

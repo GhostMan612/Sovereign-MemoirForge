@@ -70,6 +70,27 @@ class MemoirStudio(
     private val _state = MutableStateFlow(StudioState())
     val state = _state.asStateFlow()
 
+    @Volatile
+    private var closed = false
+
+    /**
+     * Quiesce hook (BR-02). Drains the operation mutex (any in-flight operation
+     * finishes first), requires the orb IDLE, cancels inference, then closes
+     * the memoir database. The lexical reference is NOT closed here: it lives
+     * in a different file that is never swapped, and MemoirApplication owns it.
+     * Idempotent. After close() every operation() fails closed.
+     */
+    suspend fun close() {
+        mutex.withLock {
+            check(machine.state.value == OrbState.IDLE) { "Finish the current turn before closing the studio" }
+            engine.cancelInference()
+            if (!closed) {
+                closed = true
+                memoir.close()
+            }
+        }
+    }
+
     suspend fun initialize() = operation {
         val tier = HardwareGate.resolveTier(conditions.capabilities())
         val installed = models?.installed()
@@ -366,6 +387,7 @@ class MemoirStudio(
     private suspend fun operation(refreshVault: Boolean = true, block: suspend () -> Unit) {
         mutex.withLock {
             try {
+                check(!closed) { "The studio is closed" }
                 _state.value = _state.value.copy(error = null)
                 block()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

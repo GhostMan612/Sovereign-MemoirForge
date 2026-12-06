@@ -39,61 +39,103 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     private var player: AudioVaultPlayer? = null
     private var tts: AndroidVoiceTtsEngine? = null
     private var stt: AndroidVoiceSttEngine? = null
+    private var sessionJob: Job? = null
+    private var rebuildJob: Job? = null
     var voiceAvailable = false
         private set
 
     init {
-        viewModelScope.launch {
-            try {
-                val opened = withContext(Dispatchers.IO) {
-                    (application as MemoirApplication).openStudio().also { it.initialize() }
-                }
-                studio = opened
-                val playback = AudioVaultPlayer(application)
-                player = playback
-                val input = AndroidVoiceSttEngine(application, viewModelScope)
-                stt = input
-                voiceAvailable = input.available
-                val output = AndroidVoiceTtsEngine(application)
-                tts = output
-                val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
-                    output, StudioVoiceTurnStore(opened),
-                    permissionGranted = {
-                        ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                    },
-                    stopPlayback = playback::stop,
-                    onset = AndroidVoiceOnsetMonitor(application, viewModelScope))
-                controller = voiceController
-                output.onError = voiceController::fail
-                opened.state.value.activeSessionId?.let { session ->
-                    val recovered = withContext(Dispatchers.IO) {
-                        AudioVaultRecovery.findPending(application.filesDir, session,
-                            opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
-                    }
-                    recovered?.let(voiceController::restorePendingClip)
-                }
-                if (foreground) voiceController.onForeground()
-                launch { voiceController.state.collect { _voice.value = it } }
-                launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
-                launch { playback.playingPath.collect { _playingPath.value = it } }
-                launch {
-                    combine(opened.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
-                        .collect { _state.value = it }
-                }
-                for (command in commands) {
-                    val orb = voiceController.state.value.orb
-                    if (orb == OrbState.IDLE) {
-                        withContext(Dispatchers.IO) { command.action.invoke(opened) }
-                    } else {
-                        CommandGate.busyHint(orb)?.let { _busyHints.tryEmit(it) }
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                _state.value = StudioState(loading = false, error = failure.message ?: "Cannot open the private vault")
+        sessionJob = viewModelScope.launch { runSession(this) }
+    }
+
+    /**
+     * Rebuild path (BR-02): stops the current session (which quiesces and
+     * closes the studio through MemoirApplication.closeStudio()), then opens
+     * a fresh studio from the files on disk and re-points the controller and
+     * turn-store at it. Used after a restore swaps memoir.db. A rebuild
+     * already in flight is ignored.
+     */
+    fun rebuildStudio() {
+        if (rebuildJob?.isActive == true) return
+        rebuildJob = viewModelScope.launch {
+            sessionJob?.cancelAndJoin()
+            sessionJob = viewModelScope.launch { runSession(this) }
+        }
+    }
+
+    // A plain member function, not a CoroutineScope extension: an extension
+    // receiver hides the ViewModel's private `application` property from the
+    // compiler (compile error on CI). Collectors are launched as children of
+    // the passed session scope so a cancelled session ends them.
+    private suspend fun runSession(scope: CoroutineScope) {
+        // The constructor parameter `application` is only in scope in init
+        // blocks, not in member functions; here the application comes from
+        // the public getter instead.
+        val application = getApplication<Application>()
+        try {
+            val opened = withContext(Dispatchers.IO) {
+                (application as MemoirApplication).openStudio().also { it.initialize() }
             }
+            studio = opened
+            val playback = AudioVaultPlayer(application)
+            player = playback
+            val input = AndroidVoiceSttEngine(application, viewModelScope)
+            stt = input
+            voiceAvailable = input.available
+            val output = AndroidVoiceTtsEngine(application)
+            tts = output
+            val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
+                output, StudioVoiceTurnStore(opened),
+                permissionGranted = {
+                    ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                },
+                stopPlayback = playback::stop,
+                onset = AndroidVoiceOnsetMonitor(application, viewModelScope))
+            controller = voiceController
+            output.onError = voiceController::fail
+            opened.state.value.activeSessionId?.let { session ->
+                val recovered = withContext(Dispatchers.IO) {
+                    AudioVaultRecovery.findPending(application.filesDir, session,
+                        opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
+                }
+                recovered?.let(voiceController::restorePendingClip)
+            }
+            if (foreground) voiceController.onForeground()
+            scope.launch { voiceController.state.collect { _voice.value = it } }
+            scope.launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
+            scope.launch { playback.playingPath.collect { _playingPath.value = it } }
+            scope.launch {
+                combine(opened.state, voiceController.state) { data, audio -> data.copy(orb = audio.orb) }
+                    .collect { _state.value = it }
+            }
+            for (command in commands) {
+                val orb = voiceController.state.value.orb
+                if (orb == OrbState.IDLE) {
+                    withContext(Dispatchers.IO) { command.action.invoke(opened) }
+                } else {
+                    CommandGate.busyHint(orb)?.let { _busyHints.tryEmit(it) }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            _state.value = StudioState(loading = false, error = failure.message ?: "Cannot open the private vault")
+        } finally {
+            // Stop voice first (it owns the recorder), then quiesce the studio.
+            // Runs under NonCancellable so a cancelled session still closes
+            // cleanly; closeStudio() is a no-op when nothing is open.
+            controller?.onStop()
+            player?.stop()
+            runCatching { tts?.shutdown() }
+            runCatching {
+                withContext(NonCancellable + Dispatchers.IO) { (application as MemoirApplication).closeStudio() }
+            }
+            studio = null
+            controller = null
+            player = null
+            tts = null
+            stt = null
         }
     }
 
