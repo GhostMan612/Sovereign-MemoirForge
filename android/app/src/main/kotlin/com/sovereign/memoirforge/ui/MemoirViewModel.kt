@@ -42,6 +42,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     private var stt: AndroidVoiceSttEngine? = null
     private var sessionJob: Job? = null
     private var rebuildJob: Job? = null
+    private var restoreJob: Job? = null
     var voiceAvailable = false
         private set
 
@@ -207,6 +208,44 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 if (failure is CancellationException) throw failure
                 _state.value = _state.value.copy(
                     error = failure.message ?: "Backup failed")
+            }
+        }
+    }
+    /**
+     * Staged restore (BR-15). Cancels the session job first — its `finally`
+     * stops voice and closes the studio — so no operation runs under the
+     * file swap; the manager then validates, swaps, and reopens, rolling
+     * back automatically on failure. The session restarts afterwards either
+     * way, on the restored vault or on the untouched live one. A restore
+     * already in flight is ignored. The SAF picker + button that calls this
+     * is a follow-up; this is the mechanism.
+     */
+    fun restoreBackup(uri: Uri) {
+        if (restoreJob?.isActive == true) return
+        restoreJob = viewModelScope.launch {
+            sessionJob?.cancelAndJoin()
+            try {
+                withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val application = app as MemoirApplication
+                    val manager = com.sovereign.memoirforge.data.BackupRestoreManager(
+                        app.getDatabasePath("memoir.db"), app.cacheDir)
+                    val hooks = object : com.sovereign.memoirforge.data.RestoreHooks {
+                        override suspend fun quiesce() { application.closeStudio() }
+                        override suspend fun reopen() { application.openStudio() }
+                    }
+                    app.contentResolver.openInputStream(uri)?.use { stream ->
+                        manager.restore(stream, hooks)
+                    } ?: error("Cannot open the selected backup file")
+                }
+                _state.value = _state.value.copy(
+                    reply = "Backup restored. Your vault is back to the backup's contents.")
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                _state.value = _state.value.copy(
+                    error = failure.message ?: "Restore failed")
+            } finally {
+                sessionJob = viewModelScope.launch { runSession(this) }
             }
         }
     }
