@@ -13,6 +13,7 @@ import com.sovereign.memoirforge.core.AndroidDeviceConditions
 import com.sovereign.memoirforge.core.MemoryPressurePolicy
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.data.BundledSqlConnection
+import com.sovereign.memoirforge.data.BackupRestoreManager
 import com.sovereign.memoirforge.data.LexicalRefDatabase
 import com.sovereign.memoirforge.data.MemoirDatabase
 import com.sovereign.memoirforge.persona.PersonaStore
@@ -45,6 +46,10 @@ class MemoirApplication : Application() {
         studio?.let { return it }
         val dbDirectory = getDatabasePath("memoir.db").parentFile!!
         check(dbDirectory.isDirectory || dbDirectory.mkdirs())
+        val backup = backupManager()
+        // Startup last-good recovery (BR-03): a corrupt live vault is
+        // swapped for its last-known-good copy before anything opens it.
+        backup.restoreLastGoodIfCorrupt()
         val reference = File(dbDirectory, "lexical_ref.db")
         val seedBytes = assets.open("lexical_seed.db").use { it.readBytes() }
         fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -70,7 +75,12 @@ class MemoirApplication : Application() {
                     AndroidDeviceConditions(this), models, schema, sharedModels = sharedModels)
                 return MemoirStudio(memoir, lexicalDb, persona, engine, models, AndroidDeviceConditions(this),
                     sharedModels = sharedModels, sharedCacheDir = cacheDir)
-                    .also { studio = it }
+                    .also {
+                        studio = it
+                        // Seed the last-good copy on first launch (BR-03); it is
+                        // refreshed on every clean close instead.
+                        if (!backup.lastGoodFile().exists()) runCatching { backup.refreshLastGood() }
+                    }
             } catch (failure: Exception) {
                 memoir.close()
                 throw failure
@@ -98,7 +108,13 @@ class MemoirApplication : Application() {
         val current = studio ?: return
         current.close()
         runCatching { lexical?.close() }
+        // Clean close (BR-03): snapshot the last-known-good copy while the
+        // vault is verified healthy. Best-effort — a snapshot failure must
+        // not fail the close.
+        runCatching { backupManager().refreshLastGood() }
         studio = null
         lexical = null
     }
+
+    private fun backupManager() = BackupRestoreManager(getDatabasePath("memoir.db"), cacheDir)
 }

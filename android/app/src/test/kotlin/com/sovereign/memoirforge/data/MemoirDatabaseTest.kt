@@ -219,4 +219,72 @@ class MemoirDatabaseTest {
             assertEquals(9L, it.query("PRAGMA user_version").single().long("user_version"))
         }
     }
+
+    @Test fun negativeUserVersionIsRefused() {
+        val file = temporary.newFile("negative.db")
+        JdbcSqlConnection(file).use {
+            it.execute("PRAGMA user_version = -1")
+            val failure = assertThrows(IllegalArgumentException::class.java) { MemoirDatabase(it, "") }
+            assertTrue(failure.message!!.contains("invalid"))
+        }
+    }
+
+    @Test fun corruptHeaderRefusesOpenWithoutChangingBytes() {
+        val file = populatedCopy("header-copy")
+        val flipped = file.readBytes().also { it[0] = 'X'.code.toByte() }
+        file.writeBytes(flipped)
+        JdbcSqlConnection(file).use { connection ->
+            assertThrows(Exception::class.java) {
+                MemoirDatabase(connection, File(repositoryRoot, "schema/memoir_v1.sql").readText())
+            }
+        }
+        assertArrayEquals(flipped, file.readBytes())
+    }
+
+    @Test fun bitFlippedDbRefusesOpenWithoutChangingBytes() {
+        val file = populatedCopy("bitflip-copy")
+        val flipped = flipPageHeaderByte(file.readBytes())
+        file.writeBytes(flipped)
+        JdbcSqlConnection(file).use { connection ->
+            val failure = assertThrows(Exception::class.java) {
+                MemoirDatabase(connection, File(repositoryRoot, "schema/memoir_v1.sql").readText())
+            }
+            assertTrue(failure.message!!.contains("integrity check"))
+        }
+        assertArrayEquals(flipped, file.readBytes())
+    }
+
+    @Test fun ftsRebuildRepairsDesyncedIndex() {
+        val id = turn()
+        assertEquals(1, db.searchUtterances("clattered").size)
+        vault.sql.execute(
+            "INSERT INTO utterances_fts(utterances_fts, rowid, verbatim_text) VALUES('delete', ?, ?)",
+            listOf(id, "Oil clattered in the garage."))
+        assertTrue(db.searchUtterances("clattered").isEmpty())
+        JdbcSqlConnection(vault.file).use { connection ->
+            MemoirDatabase(connection, File(repositoryRoot, "schema/memoir_v1.sql").readText()).use { reopened ->
+                assertEquals(listOf(id), reopened.searchUtterances("clattered").map { it.id })
+            }
+        }
+    }
+
+    private fun populatedCopy(name: String): File {
+        val dir = File(temporary.root, name).apply { mkdirs() }
+        val copy = TestVault(dir)
+        val session = copy.memoir.createSession("Porch", GrillingPreset.SENSORY)
+        copy.memoir.appendUtterance(session, "Acrid oil in the garage.")
+        copy.close()
+        return copy.file
+    }
+
+    /**
+     * Flips the first byte of page 2 (a b-tree page header). A byte flipped
+     * inside a text payload stays structurally valid and `quick_check`
+     * still reports "ok" — verified on host SQLite 3.45.1 — so the
+     * structural flip is the deterministic corruption fixture.
+     */
+    private fun flipPageHeaderByte(bytes: ByteArray): ByteArray {
+        val pageSize = ((bytes[16].toInt() and 0xff) shl 8) or (bytes[17].toInt() and 0xff)
+        return bytes.copyOf().also { it[pageSize] = (it[pageSize].toInt() xor 0xff).toByte() }
+    }
 }

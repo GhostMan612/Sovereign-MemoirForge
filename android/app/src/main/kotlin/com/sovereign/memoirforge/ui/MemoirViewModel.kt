@@ -185,6 +185,31 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+    /**
+     * Binary backup export (BR-01). Bypasses the orb command gate on purpose:
+     * `VACUUM INTO` snapshots a consistent database while the studio stays
+     * open, so a busy orb must not drop the user's only off-device copy
+     * (BR-18 residual). The SAF picker + button that calls this is a
+     * follow-up; this is the mechanism.
+     */
+    fun exportBackup(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val manager = com.sovereign.memoirforge.data.BackupRestoreManager(
+                    app.getDatabasePath("memoir.db"), app.cacheDir)
+                app.contentResolver.openOutputStream(uri)?.use { stream ->
+                    manager.exportTo(stream)
+                } ?: error("Cannot open the selected backup file")
+                _state.value = _state.value.copy(
+                    reply = "Backup written. Keep the file somewhere safe — uninstalling deletes the private vault.")
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                _state.value = _state.value.copy(
+                    error = failure.message ?: "Backup failed")
+            }
+        }
+    }
     fun cancelInference() { studio?.cancelInference() }
     fun onForeground() { foreground = true; controller?.onForeground() }
     fun onStop() {

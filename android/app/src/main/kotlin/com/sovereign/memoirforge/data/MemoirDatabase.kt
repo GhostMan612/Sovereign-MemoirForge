@@ -11,9 +11,23 @@ class MemoirDatabase(
     schema: String,
     private val now: () -> Long = System::currentTimeMillis
 ) : Closeable {
+    companion object {
+        /** The only schema version this build opens (BR-11/P6 grows the chain). */
+        const val CURRENT_DB_VERSION = 1
+    }
+
     init {
         val version = sql.query("PRAGMA user_version").single().long("user_version")
-        require(version <= 1) { "Memoir database is newer than this app; no data was changed" }
+        require(version in 0..CURRENT_DB_VERSION) {
+            if (version > CURRENT_DB_VERSION) "Memoir database is newer than this app; no data was changed"
+            else "Memoir database version is invalid; no data was changed"
+        }
+        // Integrity gate (BR-03) runs before any PRAGMA write, so a refused
+        // database is byte-identical afterwards: a corrupt vault fails here
+        // instead of failing late on its first query.
+        check(sql.quickCheckOk()) {
+            "The private vault failed its integrity check; restore the last good copy"
+        }
         sql.execute("PRAGMA foreign_keys = ON")
         sql.execute("PRAGMA journal_mode = WAL")
         sql.execute("PRAGMA busy_timeout = 5000")
@@ -21,6 +35,27 @@ class MemoirDatabase(
             SqlScript.statements(schema).filterNot { it.startsWith("PRAGMA") }.forEach { sql.execute(it) }
             sql.execute("PRAGMA user_version = 1")
         }
+        rebuildFtsIfNeeded()
+    }
+
+    /**
+     * FTS5 external-content indexes drift when only the index is damaged.
+     * A row-count mismatch against the content table rebuilds the index in
+     * place (BR-03); a matching index is untouched. The indexed count must
+     * come from the FTS5 docsize shadow table: for external-content tables
+     * a plain `SELECT COUNT(*) FROM <fts>` reads the *content* table, so it
+     * still reports the content rows after the index entries are deleted
+     * and the desync would never be detected.
+     */
+    private fun rebuildFtsIfNeeded() {
+        rebuildFtsIfNeeded("utterances", "utterances_fts")
+        rebuildFtsIfNeeded("scenes", "scenes_fts")
+    }
+
+    private fun rebuildFtsIfNeeded(table: String, fts: String) {
+        val rows = sql.query("SELECT COUNT(*) AS n FROM $table").single().long("n")
+        val indexed = sql.query("SELECT COUNT(*) AS n FROM ${fts}_docsize").single().long("n")
+        if (rows != indexed) sql.execute("INSERT INTO $fts($fts) VALUES ('rebuild')")
     }
 
     @Synchronized
