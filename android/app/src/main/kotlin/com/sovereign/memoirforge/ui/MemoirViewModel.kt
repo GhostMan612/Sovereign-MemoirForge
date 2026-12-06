@@ -68,6 +68,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     // compiler (compile error on CI). Collectors are launched as children of
     // the passed session scope so a cancelled session ends them.
     private suspend fun runSession(scope: CoroutineScope) {
+        // The constructor parameter `application` is only in scope in init
+        // blocks, not in member functions; here the application comes from
+        // the public getter instead.
+        val application = getApplication<Application>()
         try {
             val opened = withContext(Dispatchers.IO) {
                 (application as MemoirApplication).openStudio().also { it.initialize() }
