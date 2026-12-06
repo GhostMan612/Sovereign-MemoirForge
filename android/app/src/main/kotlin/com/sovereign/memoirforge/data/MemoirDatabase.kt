@@ -41,7 +41,11 @@ class MemoirDatabase(
     /**
      * FTS5 external-content indexes drift when only the index is damaged.
      * A row-count mismatch against the content table rebuilds the index in
-     * place (BR-03); a matching index is untouched.
+     * place (BR-03); a matching index is untouched. The indexed count must
+     * come from the FTS5 docsize shadow table: for external-content tables
+     * a plain `SELECT COUNT(*) FROM <fts>` reads the *content* table, so it
+     * still reports the content rows after the index entries are deleted
+     * and the desync would never be detected.
      */
     private fun rebuildFtsIfNeeded() {
         rebuildFtsIfNeeded("utterances", "utterances_fts")
@@ -50,7 +54,7 @@ class MemoirDatabase(
 
     private fun rebuildFtsIfNeeded(table: String, fts: String) {
         val rows = sql.query("SELECT COUNT(*) AS n FROM $table").single().long("n")
-        val indexed = sql.query("SELECT COUNT(*) AS n FROM $fts").single().long("n")
+        val indexed = sql.query("SELECT COUNT(*) AS n FROM ${fts}_docsize").single().long("n")
         if (rows != indexed) sql.execute("INSERT INTO $fts($fts) VALUES ('rebuild')")
     }
 
