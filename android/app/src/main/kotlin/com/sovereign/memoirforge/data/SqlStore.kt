@@ -11,6 +11,16 @@ interface SqlConnection : Closeable {
     fun query(sql: String, args: List<Any?> = emptyList()): List<SqlRow>
 }
 
+/**
+ * `PRAGMA quick_check` returns one "ok" row when the database is clean, else
+ * one row per problem. An unreadable database, an empty result, or any
+ * non-"ok" row fails closed (BR-03).
+ */
+internal fun SqlConnection.quickCheckOk(): Boolean {
+    val rows = runCatching { query("PRAGMA quick_check") }.getOrNull() ?: return false
+    return rows.isNotEmpty() && rows.all { row -> row.values.values.singleOrNull() == "ok" }
+}
+
 data class SqlRow(val values: Map<String, Any?>) {
     fun text(name: String): String = values[name]?.toString().orEmpty()
     fun long(name: String): Long = (values.getValue(name) as Number).toLong()

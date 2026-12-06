@@ -103,7 +103,7 @@ class ModelStorageManager(private val directory: File) {
                 "The selected model size does not match the approved ${spec.sizeBytes} bytes"
             }
             require(header.contentEquals(GGUF_MAGIC)) { "The selected file is not a GGUF model" }
-            val actual = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+            val actual = com.sovereign.memoirforge.data.Sha256.hex(digest.digest())
             require(actual == spec.sha256) { "The selected model failed SHA-256 verification" }
             Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING)
@@ -124,17 +124,7 @@ class ModelStorageManager(private val directory: File) {
 
     fun verifyHash(installed: InstalledModel): Boolean {
         if (!installed.file.isFile || installed.file.length() != installed.spec.sizeBytes) return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        installed.file.inputStream().use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        val actual = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-        return actual == installed.spec.sha256
+        return com.sovereign.memoirforge.data.Sha256.file(installed.file) == installed.spec.sha256
     }
 
     fun isManaged(file: File): Boolean = try {
