@@ -7,6 +7,7 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -101,14 +102,32 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         val resolver = getApplication<Application>().contentResolver
         run { importModel { resolver.openInputStream(uri) } }
     }
-    fun export(request: MemoirExportRequest, uri: Uri) {
-        val resolver = getApplication<Application>().contentResolver
+    // P2 (R-04/R-06): the export is rendered and verified into an app-cache staging
+    // file before the SAF stream is even opened, then stream-copied in bounded chunks.
+    // The two failure kinds stay distinct: failing to open the destination reports
+    // "Cannot open the selected export file" (nothing was written), while a failure
+    // mid-copy is reworded by the studio as "Export did not complete — the file may
+    // be incomplete" and the fresh document is best-effort deleted so no partial
+    // file is left behind for the user to trust. That cleanup runs only when
+    // newlyCreated — a pre-existing file the user chose to replace is never deleted.
+    // The URI always comes from CreateDocument in this app, so callers pass true.
+    fun export(request: MemoirExportRequest, uri: Uri, newlyCreated: Boolean = true) {
+        val application = getApplication<Application>()
+        val resolver = application.contentResolver
+        val cacheDir = application.cacheDir
         run {
-            writeExport(request) { markdown ->
-                resolver.openOutputStream(uri)?.use { stream ->
-                    stream.write(markdown.toByteArray(Charsets.UTF_8))
-                    stream.flush()
-                } ?: error("Cannot open the selected export file")
+            writeExport(request, cacheDir) { staged ->
+                val stream = resolver.openOutputStream(uri)
+                    ?: error("Cannot open the selected export file")
+                try {
+                    stream.use { out ->
+                        staged.inputStream().use { input -> input.copyTo(out, 8192) }
+                    }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    if (newlyCreated) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+                    throw failure
+                }
             }
         }
     }

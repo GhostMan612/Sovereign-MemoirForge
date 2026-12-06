@@ -67,6 +67,18 @@ object MemoirExporter {
 
     fun export(snapshot: VaultSnapshot, request: MemoirExportRequest,
                exportedAt: Long = System.currentTimeMillis()): String {
+        val body = StringBuilder()
+        exportTo(body, snapshot, request, exportedAt)
+        return body.toString().trimEnd() + "\n"
+    }
+
+    // P12 (R-20): streaming entry point. Emits chapter-by-chapter into any Appendable,
+    // so a large vault can be written to a file without holding the whole document
+    // (plus a second full copy as bytes) in RAM. The emitted text is the raw, untrimmed
+    // document — export() is exportTo() plus trimEnd() + one trailing newline, and the
+    // streaming write path restores exactly that shape with TrailingNewlineTrimmingAppendable.
+    fun exportTo(out: Appendable, snapshot: VaultSnapshot, request: MemoirExportRequest,
+                 exportedAt: Long = System.currentTimeMillis()) {
         val substitutor = PseudonymSubstitutor(snapshot.entities)
         fun rendered(value: String) = if (request.usePseudonyms) substitutor.apply(value) else value
         val chapters = snapshot.chapters.sortedWith(compareBy<Chapter> { it.orderIndex }.thenBy { it.id })
@@ -81,7 +93,7 @@ object MemoirExporter {
         val includedScenes = includedChapters.flatMap { scenesByChapter[it.id].orEmpty() } +
             if (selected == null) scenesByChapter[null].orEmpty() else emptyList()
         val title = rendered(request.title.ifBlank { selected?.title ?: "Sovereign Memoir" })
-        val body = StringBuilder()
+        val body = out
         body.append("# ").append(title).append("\n\n")
         includedChapters.forEach { chapter ->
             appendChapter(body, chapter, scenesByChapter[chapter.id].orEmpty(), ::rendered, selected == null)
@@ -102,10 +114,9 @@ object MemoirExporter {
                 .append(" · Pseudonyms: ").append(if (request.usePseudonyms) "applied" else "off")
                 .append("*\n")
         }
-        return body.toString().trimEnd() + "\n"
     }
 
-    private fun appendChapter(body: StringBuilder, chapter: Chapter, scenes: List<Scene>,
+    private fun appendChapter(body: Appendable, chapter: Chapter, scenes: List<Scene>,
                               rendered: (String) -> String, includeHeading: Boolean) {
         if (includeHeading) body.append("## ").append(rendered(chapter.title)).append("\n\n")
         if (chapter.eraLabel.isNotBlank()) body.append("*Era: ").append(rendered(chapter.eraLabel)).append("*\n\n")
@@ -113,15 +124,15 @@ object MemoirExporter {
         scenes.forEach { appendScene(body, it, rendered) }
     }
 
-    private fun appendScene(body: StringBuilder, scene: Scene, rendered: (String) -> String) {
+    private fun appendScene(body: Appendable, scene: Scene, rendered: (String) -> String) {
         body.append("### ").append(rendered(scene.title)).append("\n\n")
         val years = listOfNotNull(scene.yearStart, scene.yearEnd)
-        if (years.isNotEmpty()) body.append("**Years:** ").append(years.min()).append("–")
-            .append(years.max()).append("\n\n")
+        if (years.isNotEmpty()) body.append("**Years:** ").append(years.min().toString()).append("–")
+            .append(years.max().toString()).append("\n\n")
         body.append(rendered(scene.polishedMd)).append("\n\n")
     }
 
-    private fun appendAppendix(body: StringBuilder, scenes: List<Scene>, utterances: List<Utterance>,
+    private fun appendAppendix(body: Appendable, scenes: List<Scene>, utterances: List<Utterance>,
                                rendered: (String) -> String) {
         val byId = utterances.associateBy { it.id }
         val sourceIds = scenes.flatMap { it.sourceUtteranceIds }.distinct()
@@ -135,7 +146,7 @@ object MemoirExporter {
             linked.forEach { source ->
                 body.append("> ").append(rendered(source.verbatimText).replace("\n", "\n> ")).append("\n>\n")
                 body.append("> ").append(source.speaker.name).append(" · ").append(source.confidence.name)
-                    .append(" · utterance #").append(source.id).append("\n\n")
+                    .append(" · utterance #").append(source.id.toString()).append("\n\n")
             }
         }
     }
@@ -154,5 +165,48 @@ object MemoirExporter {
         val first = years.min()
         val last = years.max()
         return if (first == last) "$first" else "$first–$last"
+    }
+}
+
+// P12 (R-20): restores export()'s trimEnd() + one-trailing-newline shape over a stream.
+// Trailing '\n's are buffered and only flushed when non-newline content arrives, so a
+// document rendered through exportTo() ends with exactly one '\n' after finish() —
+// byte-identical to export() for the same input — without ever buffering the document.
+internal class TrailingNewlineTrimmingAppendable(private val out: Appendable) : Appendable {
+    private var pendingNewlines = 0
+
+    override fun append(csq: CharSequence?): Appendable {
+        val text = csq ?: "null"
+        for (i in text.indices) append(text[i])
+        return this
+    }
+
+    override fun append(csq: CharSequence?, start: Int, end: Int): Appendable {
+        val text = csq ?: "null"
+        for (i in start until end) append(text[i])
+        return this
+    }
+
+    override fun append(c: Char): Appendable {
+        if (c == '\n') {
+            pendingNewlines++
+        } else {
+            flushPending()
+            out.append(c)
+        }
+        return this
+    }
+
+    private fun flushPending() {
+        repeat(pendingNewlines) { out.append('\n') }
+        pendingNewlines = 0
+    }
+
+    /** Call when the document is complete: emits exactly one trailing newline. */
+    fun finish() {
+        if (pendingNewlines > 0) {
+            out.append('\n')
+            pendingNewlines = 0
+        }
     }
 }

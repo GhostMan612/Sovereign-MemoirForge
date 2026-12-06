@@ -6,9 +6,13 @@ package com.sovereign.memoirforge.core
 import com.sovereign.memoirforge.TestVault
 import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
 import com.sovereign.memoirforge.data.*
+import com.sovereign.memoirforge.editor.MemoirExporter
 import com.sovereign.memoirforge.ui.CommandGate
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.voice.*
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.*
@@ -207,5 +211,101 @@ class MemoirStudioTest {
         val source = studio.state.value.vault.utterances.first { it.speaker == Speaker.USER }
         studio.resolveLoop(loop.id, source.id)
         assertTrue(studio.state.value.vault.openLoops.isEmpty())
+    }
+
+    // P2 (R-04/R-06): the String export path stages to cacheDir/export-<uuid>.tmp,
+    // fsyncs, verifies byte count + trailing newline + SHA-256, then delivers the
+    // staging file to the sink; the staging file is cleaned up and the success
+    // reply is set only after the sink returns. Metadata is off so the expected
+    // bytes are deterministic (no export timestamp in the output).
+    @Test fun atomicExportWritesVerifiedBytesAndCleansUpStaging() = runTest {
+        studio.initialize()
+        seedExportFixture()
+        val cache = temporary.newFolder("cache")
+        val request = MemoirExportRequest("Our Story", includeMetadata = false)
+        val sink = ByteArrayOutputStream()
+        studio.writeExport(request, cache) { staged ->
+            staged.inputStream().use { it.copyTo(sink) }
+        }
+        assertNull(studio.state.value.error)
+        assertTrue(studio.state.value.reply.startsWith("Exported Our Story"))
+        assertEquals(
+            MemoirExporter.export(vault.memoir.snapshot(), request),
+            sink.toString(Charsets.UTF_8)
+        )
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun midCopyFaultSurfacesIncompleteExportAndCleansUpStaging() = runTest {
+        studio.initialize()
+        seedExportFixture()
+        val cache = temporary.newFolder("cache")
+        val request = MemoirExportRequest("Our Story", includeMetadata = false)
+        studio.writeExport(request, cache) { staged ->
+            staged.inputStream().use { it.copyTo(FaultingOutputStream(afterBytes = 10)) }
+        }
+        assertEquals(
+            "Export did not complete — the file may be incomplete. Please export again.",
+            studio.state.value.error
+        )
+        assertFalse(studio.state.value.reply.startsWith("Exported"))
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun renderFailureNeverTouchesTheSinkOrLeavesStaging() = runTest {
+        studio.initialize()
+        val cache = temporary.newFolder("cache")
+        var sinkInvoked = false
+        studio.writeExport(MemoirExportRequest("Our Story", chapterId = 999L), cache) {
+            sinkInvoked = true
+        }
+        assertTrue(studio.state.value.error?.contains("no longer exists") == true)
+        assertFalse(sinkInvoked)
+        assertFalse(studio.state.value.reply.startsWith("Exported"))
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    // P12 (R-20): the streaming path produces byte-identical output to the String
+    // path for the same input, and cleans up its staging file.
+    @Test fun streamingExportMatchesStringExportByteForByte() = runTest {
+        studio.initialize()
+        seedExportFixture()
+        val cache = temporary.newFolder("cache")
+        val request = MemoirExportRequest("Our Story", includeMetadata = false)
+        val sink = ByteArrayOutputStream()
+        studio.writeExportStreaming(request, cache) { staged ->
+            staged.inputStream().use { it.copyTo(sink) }
+        }
+        assertNull(studio.state.value.error)
+        assertTrue(studio.state.value.reply.startsWith("Exported Our Story"))
+        assertEquals(
+            MemoirExporter.export(vault.memoir.snapshot(), request),
+            sink.toString(Charsets.UTF_8)
+        )
+        assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    private fun seedExportFixture() {
+        val chapter = vault.memoir.createChapter("Early years", "1990s", "A beginning.")
+        vault.memoir.createScene("Garage morning", "John Doe opened the garage.",
+            emptyList(), chapter, 1990, 1991)
+    }
+
+    // A sink that accepts `afterBytes` bytes and then fails with an IOException,
+    // simulating a SAF provider dying mid-copy (full disk, revoked permission).
+    private class FaultingOutputStream(private val afterBytes: Int) : OutputStream() {
+        private var written = 0
+
+        override fun write(b: Int) {
+            if (written >= afterBytes) throw IOException("Injected mid-copy fault")
+            written++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (written >= afterBytes) throw IOException("Injected mid-copy fault")
+            val allowed = minOf(len, afterBytes - written)
+            written += allowed
+            if (written >= afterBytes) throw IOException("Injected mid-copy fault")
+        }
     }
 }
