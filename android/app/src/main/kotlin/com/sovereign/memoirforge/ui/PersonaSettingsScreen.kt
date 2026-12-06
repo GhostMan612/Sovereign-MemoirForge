@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.sovereign.memoirforge.ai.ModelCatalog
+import com.sovereign.memoirforge.ai.ScannedModel
+import com.sovereign.memoirforge.ai.SuggestionAction
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.voice.EchoMode
@@ -26,7 +28,13 @@ fun PersonaSettingsScreen(
     state: StudioState, voice: VoiceOrbState, voiceAvailable: Boolean,
     onHandsFree: (Boolean) -> Unit, onEchoMode: (EchoMode) -> Unit, onSetupSpeech: () -> Unit,
     onEdit: (PersonaFile, String) -> Unit,
-    onApply: () -> Unit, onDiscard: () -> Unit, onImportModel: () -> Unit
+    onApply: () -> Unit, onDiscard: () -> Unit, onImportModel: () -> Unit,
+    onSetupSharedFolder: () -> Unit = {},
+    onRescanSharedFolder: () -> Unit = {},
+    onLoadSharedModel: (ScannedModel) -> Unit = {},
+    onDownloadSharedModel: () -> Unit = {},
+    onMigrateLegacyModel: (String) -> Unit = {},
+    onMigrateAllLegacy: () -> Unit = {}
 ) {
     LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_settings), contentScale = ContentScale.Crop),
         contentPadding = PaddingValues(20.dp),
@@ -89,6 +97,96 @@ fun PersonaSettingsScreen(
                         style = MaterialTheme.typography.bodySmall)
                     Text("Import verifies GGUF magic, exact size, and SHA-256 before an atomic move into private storage.",
                         style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            // Shared GGUF store (SPEC.md §10): one hidden .Sovereign_GGUFs folder
+            // picked once via SAF, shared by every Sovereign GGUF app. Models are
+            // SHA-256 verified before load and loaded via file descriptor — no
+            // copy is ever made into private storage for loading.
+            val shared = state.sharedStore
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SHARED MODEL FOLDER", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary)
+                    if (!shared.setup) {
+                        Text("Your Sovereign apps share one model folder so you download each model once. " +
+                            "Pick Documents (recommended) and a hidden .Sovereign_GGUFs folder is created inside it.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (shared.grantLost) {
+                            Text("The shared folder permission was lost. Pick the folder again — " +
+                                "nothing is downloaded privately as a fallback.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(onClick = onSetupSharedFolder,
+                            enabled = !state.loading && state.orb == OrbState.IDLE) {
+                            Text(if (shared.grantLost) "Pick shared folder again" else "Set up shared model folder")
+                        }
+                    } else {
+                        Text(shared.folderLabel, style = MaterialTheme.typography.titleMedium)
+                        shared.lastScanError?.let {
+                            Text("Scan failed: $it", color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        shared.suggestionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        shared.models.forEach { scanned ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(scanned.displayName, style = MaterialTheme.typography.titleSmall)
+                                    Text("${scanned.quant} · ${scanned.paramsB}B params · " +
+                                        "${scanned.bytes} bytes · " +
+                                        if (scanned.verified) "verified" else "not verified",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (scanned.verified) {
+                                    Button(onClick = { onLoadSharedModel(scanned) },
+                                        enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                        Text("Load")
+                                    }
+                                }
+                            }
+                        }
+                        if (shared.models.isEmpty()) {
+                            Text("No models in the shared folder yet.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        shared.unrecognized.forEach { name ->
+                            Text("$name: unrecognized — never suggested or loaded.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (shared.suggestion?.action == SuggestionAction.DOWNLOAD) {
+                            Button(onClick = onDownloadSharedModel,
+                                enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                Text("Download ${shared.suggestion.model.displayName}")
+                            }
+                            shared.downloadProgress?.let { progress ->
+                                Text("Downloading… ${(progress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onRescanSharedFolder,
+                                enabled = !state.loading) { Text("Rescan") }
+                            OutlinedButton(onClick = onSetupSharedFolder,
+                                enabled = !state.loading && state.orb == OrbState.IDLE) { Text("Change folder") }
+                        }
+                    }
+                    if (shared.migrationCandidates.isNotEmpty()) {
+                        Text("Private models that can move to the shared folder (one-time move, " +
+                            "copy + verify + delete — never re-downloaded):",
+                            style = MaterialTheme.typography.bodySmall)
+                        shared.migrationCandidates.forEach { name ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { onMigrateLegacyModel(name) },
+                                    enabled = !state.loading && state.orb == OrbState.IDLE) { Text("Move") }
+                            }
+                        }
+                        if (shared.migrationCandidates.size > 1) {
+                            OutlinedButton(onClick = onMigrateAllLegacy,
+                                enabled = !state.loading && state.orb == OrbState.IDLE) { Text("Move all") }
+                        }
+                    }
                 }
             }
         }

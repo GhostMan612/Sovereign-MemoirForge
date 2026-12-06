@@ -22,7 +22,8 @@ class LlamaCppMemoirEngine(
     private val fallback: MemoirLlmEngine,
     private val conditions: DeviceConditions,
     private val models: ModelStorageManager,
-    schemaText: String
+    schemaText: String,
+    private val sharedModels: SharedModelSource? = null
 ) : MemoirLlmEngine {
     private val parser = InterviewerActionParser(schemaText)
     private val mutex = Mutex()
@@ -32,6 +33,7 @@ class LlamaCppMemoirEngine(
     private var loadedPath: String? = null
     private var loadedContext = 0
     private var loadedThreads = 0
+    private var sharedHandle: SharedModelHandle? = null
     private var prefixText: String? = null
     private var prefixHash = ""
     private var prefixEncoded = false
@@ -108,6 +110,94 @@ class LlamaCppMemoirEngine(
                     tier = tier, contextTokens = contextTokens, cpuThreads = cpuThreads,
                     thermalStatus = capabilities.thermalStatus, modelLoadCount = modelLoadCount,
                     fallbackReason = failure.message ?: "GGUF model load failed")
+            }
+        }
+    }
+
+    override suspend fun loadSharedModel(
+        model: ScannedModel,
+        contextTokens: Int,
+        cpuThreads: Int
+    ): Result<Unit> = runCatching {
+        require(contextTokens in EngineHardwareLimits.MIN_CONTEXT..EngineHardwareLimits.MAX_CONTEXT) {
+            "Compact context must be between ${EngineHardwareLimits.MIN_CONTEXT} and ${EngineHardwareLimits.MAX_CONTEXT}"
+        }
+        require(cpuThreads in 1..EngineHardwareLimits.MAX_THREADS) { "Compact inference allows at most two CPU threads" }
+        mutex.withLock {
+            val capabilities = conditions.capabilities()
+            val tier = HardwareGate.resolveTier(capabilities)
+            val marker = "shared:${model.sha256}:${model.fileName}"
+            fun fallbackStatusLocked(reason: String) {
+                _status.value = EngineStatus(tier = tier, contextTokens = contextTokens,
+                    cpuThreads = cpuThreads, thermalStatus = capabilities.thermalStatus,
+                    prefixHash = prefixHash, modelLoadCount = modelLoadCount,
+                    fallbackReason = reason)
+            }
+            val source = sharedModels
+            if (source == null) {
+                releaseLocked()
+                fallbackStatusLocked("Shared model store is not set up")
+                return@withLock
+            }
+            if (model.unrecognized) {
+                releaseLocked()
+                fallbackStatusLocked("Unrecognized model file is never loaded: ${model.fileName}")
+                return@withLock
+            }
+            if (loadedPath == marker && loadedContext == contextTokens && loadedThreads == cpuThreads) {
+                _status.value = _status.value.copy(tier = tier, thermalStatus = capabilities.thermalStatus,
+                    cpuThreads = cpuThreads)
+                return@withLock
+            }
+            val rejection = when {
+                !bridge.available -> "Native llama.cpp library is unavailable on this device"
+                model.bytes > tier.maxModelBytes -> "Model exceeds the ${tier.name} size ceiling"
+                model.bytes > EngineHardwareLimits.MAX_MODEL_BYTES -> "Model exceeds compact storage"
+                capabilities.thermalStatus >= EngineHardwareLimits.SEVERE_THERMAL_STATUS ->
+                    "Thermal status ${capabilities.thermalStatus} blocks model loading"
+                !HardwareGate.canLoadModel(capabilities, model.bytes) ->
+                    "Hardware gate rejected the model for free storage or thermal state"
+                else -> null
+            }
+            if (rejection != null) {
+                releaseLocked()
+                fallbackStatusLocked(rejection)
+                return@withLock
+            }
+            releaseLocked()
+            try {
+                // The store verifies SHA-256 before the first load (D4) and
+                // throws on mismatch; the fd stays open for the model's
+                // lifetime and is closed by releaseLocked() on unload.
+                val handle = source.openForLoad(model)
+                try {
+                    val load = bridge.load(handle.fdPath, contextTokens, cpuThreads)
+                    sharedHandle = handle
+                    loadedPath = marker
+                    loadedContext = contextTokens
+                    loadedThreads = cpuThreads
+                    modelLoadCount = load.modelLoadCount
+                    prefixEncoded = false
+                    source.recordLoaded(model.sha256)
+                    _status.value = EngineStatus(active = EngineKind.LLAMA_CPP, modelLoaded = true,
+                        modelName = model.displayName, modelBytes = model.bytes,
+                        modelSha256 = model.sha256, tier = tier, contextTokens = contextTokens,
+                        cpuThreads = cpuThreads, thermalStatus = capabilities.thermalStatus,
+                        modelLoadCount = load.modelLoadCount, peakRssKiB = load.rssKiB,
+                        prefixHash = prefixHash)
+                    prefixText?.let { encodePrefixLocked(it) }
+                } catch (failure: Exception) {
+                    runCatching { handle.close() }
+                    throw failure
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                releaseLocked()
+                _status.value = _status.value.copy(active = EngineKind.DETERMINISTIC, modelLoaded = false,
+                    tier = tier, contextTokens = contextTokens, cpuThreads = cpuThreads,
+                    thermalStatus = capabilities.thermalStatus, modelLoadCount = modelLoadCount,
+                    fallbackReason = failure.message ?: "Shared GGUF model load failed")
             }
         }
     }
@@ -326,6 +416,8 @@ class LlamaCppMemoirEngine(
 
     private fun releaseLocked() {
         if (loadedPath != null) runCatching { bridge.unload() }
+        sharedHandle?.let { runCatching { it.close() } }
+        sharedHandle = null
         loadedPath = null
         loadedContext = 0
         loadedThreads = 0

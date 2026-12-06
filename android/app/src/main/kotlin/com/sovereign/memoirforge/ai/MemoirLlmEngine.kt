@@ -39,6 +39,14 @@ data class DistilledSceneDraft(
 interface MemoirLlmEngine {
     val status: StateFlow<EngineStatus>
     suspend fun loadModel(modelPath: String, contextTokens: Int, cpuThreads: Int): Result<Unit>
+    /**
+     * Load a model from the shared GGUF store via its file-descriptor path
+     * (SPEC.md §8). Engines without a shared store report it as unavailable;
+     * [LlamaCppMemoirEngine] overrides it. The descriptor stays open for the
+     * model's lifetime and is closed on unload or on the next load.
+     */
+    suspend fun loadSharedModel(model: ScannedModel, contextTokens: Int, cpuThreads: Int): Result<Unit> =
+        Result.failure(IllegalStateException("Shared model loading is unavailable"))
     suspend fun updatePersonaPrefix(prefix: PersonaPrefix): Result<Long>
     suspend fun evaluateTurn(context: InterviewTurnContext): Result<InterviewerAction>
     suspend fun distillScene(rawUtterances: List<String>, voicePreservationBias: Float = 0.85f): Result<DistilledSceneDraft>
