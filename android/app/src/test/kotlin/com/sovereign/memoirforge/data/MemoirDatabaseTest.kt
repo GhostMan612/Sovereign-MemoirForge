@@ -213,9 +213,13 @@ class MemoirDatabaseTest {
 
     @Test fun newerSchemaIsRejectedWithoutDowngradingIt() {
         val file = temporary.newFile("future.db")
+        JdbcSqlConnection(file).use { it.execute("PRAGMA user_version = 9") }
+        // The refused connection is closed by MemoirDatabase init (BR-22),
+        // so the no-write assertion re-opens the file.
+        assertThrows(IllegalArgumentException::class.java) {
+            MemoirDatabase(JdbcSqlConnection(file), "")
+        }
         JdbcSqlConnection(file).use {
-            it.execute("PRAGMA user_version = 9")
-            assertThrows(IllegalArgumentException::class.java) { MemoirDatabase(it, "") }
             assertEquals(9L, it.query("PRAGMA user_version").single().long("user_version"))
         }
     }

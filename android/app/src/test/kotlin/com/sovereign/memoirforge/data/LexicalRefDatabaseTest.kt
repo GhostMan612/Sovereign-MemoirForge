@@ -3,7 +3,10 @@
 
 package com.sovereign.memoirforge.data
 
+import com.sovereign.memoirforge.JdbcSqlConnection
 import com.sovereign.memoirforge.TestVault
+import com.sovereign.memoirforge.repositoryRoot
+import java.io.File
 import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.*
@@ -56,5 +59,35 @@ class LexicalRefDatabaseTest {
         val after = MessageDigest.getInstance("SHA-256").digest(vault.referenceFile.readBytes())
         assertArrayEquals(before, after)
         assertTrue(vault.lexicalSql.query("SELECT name FROM sqlite_master WHERE name = 'utterances'").isEmpty())
+    }
+
+    @Test fun wrongSeedVersionRefusesWithMessage() {
+        val file = temporary.newFile("seed-v2.db")
+        File(repositoryRoot, "android/app/src/main/assets/lexical_seed.db").copyTo(file, overwrite = true)
+        JdbcSqlConnection(file).use {
+            it.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+        }
+        val connection = JdbcSqlConnection(file, readOnly = true)
+        try {
+            val failure = assertThrows(IllegalStateException::class.java) { LexicalRefDatabase(connection) }
+            assertTrue(failure.message!!.contains("version 2"))
+        } finally {
+            connection.close()
+        }
+    }
+
+    @Test fun seedWithoutSchemaVersionRefusesWithMessage() {
+        val file = temporary.newFile("seed-nometa.db")
+        File(repositoryRoot, "android/app/src/main/assets/lexical_seed.db").copyTo(file, overwrite = true)
+        JdbcSqlConnection(file).use {
+            it.execute("DELETE FROM meta WHERE key = 'schema_version'")
+        }
+        val connection = JdbcSqlConnection(file, readOnly = true)
+        try {
+            val failure = assertThrows(IllegalStateException::class.java) { LexicalRefDatabase(connection) }
+            assertTrue(failure.message!!.contains("no schema version"))
+        } finally {
+            connection.close()
+        }
     }
 }
