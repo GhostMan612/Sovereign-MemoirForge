@@ -162,12 +162,12 @@ object MemoirExporter {
     // R-23: open loops are optional back matter, off by default — a printed memoir should not
     // silently present a resolved narrative while the vault knows which questions are still open.
     // Ordered by priority (1 first), then creation order, mirroring MemoirDatabase.openLoops().
-    private fun appendOpenLoops(body: StringBuilder, loops: List<OpenLoop>, rendered: (String) -> String) {
+    private fun appendOpenLoops(body: Appendable, loops: List<OpenLoop>, rendered: (String) -> String) {
         val ordered = loops.sortedWith(compareBy<OpenLoop> { it.priority }.thenBy { it.createdAt }.thenBy { it.id })
         if (ordered.isEmpty()) return
         body.append("\n---\n\n## Appendix · Open Questions\n\n")
         ordered.forEach { loop ->
-            body.append("- ").append(rendered(loop.question)).append(" (Priority ").append(loop.priority)
+            body.append("- ").append(rendered(loop.question)).append(" (Priority ").append(loop.priority.toString())
                 .append(" · ").append(loop.topicTag).append(")\n")
         }
         body.append("\n")
