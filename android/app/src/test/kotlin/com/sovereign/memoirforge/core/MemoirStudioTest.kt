@@ -320,7 +320,11 @@ class MemoirStudioTest {
         assertNull(studio.state.value.error)
         assertEquals(OrbState.IDLE, studio.state.value.orb)
         studio.close()
-        assertTrue(vault.memoir.utterances().any { it.verbatimText == "The garage smelled of oil." })
+        // close() closes the memoir connection (BR-02 quiesce), so durability
+        // is verified by reopening the file, not by reading the closed handle.
+        reopenedMemoir().use { reopened ->
+            assertTrue(reopened.utterances().any { it.verbatimText == "The garage smelled of oil." })
+        }
     }
 
     @Test fun closeLosesNoWritesAndLaterOperationsFailClosed() = runTest {
@@ -330,9 +334,22 @@ class MemoirStudioTest {
         assertNull(studio.state.value.error)
         studio.close()
         studio.close()
-        assertEquals(1, vault.memoir.utterances().count { it.speaker == Speaker.USER })
+        reopenedMemoir().use { reopened ->
+            assertEquals(1, reopened.utterances().count { it.speaker == Speaker.USER })
+        }
         studio.submit("Too late.")
         assertEquals("The studio is closed", studio.state.value.error)
+    }
+
+    /**
+     * Reopens the vault file with a fresh connection. studio.close() closes
+     * the memoir connection (BR-02 quiesce: the WAL is checkpointed and the
+     * file is safe to copy/swap), so post-close durability checks must read
+     * through a reopened database, never through the closed handle.
+     */
+    private fun reopenedMemoir(): MemoirDatabase {
+        val schema = java.io.File(com.sovereign.memoirforge.repositoryRoot, "schema/memoir_v1.sql").readText()
+        return MemoirDatabase(com.sovereign.memoirforge.JdbcSqlConnection(vault.file), schema)
     }
 
     @Test fun closeThenSwappedFileIsReadOnReopen() = runTest {
