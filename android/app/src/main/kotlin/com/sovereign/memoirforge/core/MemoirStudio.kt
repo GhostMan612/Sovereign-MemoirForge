@@ -3,12 +3,22 @@
 
 package com.sovereign.memoirforge.core
 
+import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import com.sovereign.memoirforge.ai.EngineKind
 import com.sovereign.memoirforge.ai.EngineStatus
+import com.sovereign.memoirforge.ai.GgufMigration
 import com.sovereign.memoirforge.ai.InterviewTurnContext
 import com.sovereign.memoirforge.ai.MemoirLlmEngine
+import com.sovereign.memoirforge.ai.ModelCatalog
 import com.sovereign.memoirforge.ai.ModelStorageManager
+import com.sovereign.memoirforge.ai.ModelSuggester
+import com.sovereign.memoirforge.ai.ScannedModel
+import com.sovereign.memoirforge.ai.SharedGgufDownloader
+import com.sovereign.memoirforge.ai.SharedGgufStore
+import com.sovereign.memoirforge.ai.SharedStoreUiState
+import com.sovereign.memoirforge.ai.SuggestionResult
+import com.sovereign.memoirforge.ai.sha256Stream
 import com.sovereign.memoirforge.data.*
 import com.sovereign.memoirforge.editor.MemoirExporter
 import com.sovereign.memoirforge.editor.TrailingNewlineTrimmingAppendable
@@ -47,6 +57,7 @@ data class StudioState(
     val proseLexicon: ProseLexicon = ProseLexicon(),
     val proustPrompts: List<ProustPrompt> = emptyList(),
     val engine: EngineStatus = EngineStatus(),
+    val sharedStore: SharedStoreUiState = SharedStoreUiState(),
     val error: String? = null
 )
 
@@ -63,7 +74,9 @@ class MemoirStudio(
     private val models: ModelStorageManager? = null,
     private val conditions: DeviceConditions = DeviceConditions {
         DeviceCapabilities(4_000_000_000L, Long.MAX_VALUE, 0)
-    }
+    },
+    private val sharedModels: SharedGgufStore? = null,
+    private val sharedCacheDir: File? = null
 ) {
     private val mutex = Mutex()
     private val machine = OrbStateMachine()
@@ -93,9 +106,19 @@ class MemoirStudio(
 
     suspend fun initialize() = operation {
         val tier = HardwareGate.resolveTier(conditions.capabilities())
-        val installed = models?.installed()
-        engine.loadModel(installed?.file?.absolutePath.orEmpty(),
-            minOf(tier.contextTokens, 2048), minOf(tier.cpuThreads, 2)).getOrThrow()
+        // Prefer a shared-folder model the user has already confirmed (catalog
+        // model, or one this app loaded before — SPEC.md §11). Anything else
+        // in the folder waits for an explicit tap in Settings; it is never
+        // auto-loaded. A scan failure never breaks init: fall back to legacy.
+        val shared = refreshSharedStoreQuietly()
+        if (shared != null) {
+            engine.loadSharedModel(shared, minOf(tier.contextTokens, 2048),
+                minOf(tier.cpuThreads, 2)).getOrThrow()
+        } else {
+            val installed = models?.installed()
+            engine.loadModel(installed?.file?.absolutePath.orEmpty(),
+                minOf(tier.contextTokens, 2048), minOf(tier.cpuThreads, 2)).getOrThrow()
+        }
         engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
         val active = memoir.sessions().firstOrNull { it.status == SessionStatus.RECORDING }
         _state.value = _state.value.copy(loading = false, activeSessionId = active?.id,
@@ -118,6 +141,172 @@ class MemoirStudio(
     }
 
     fun cancelInference() { engine.cancelInference() }
+
+    // -- Shared GGUF store (SPEC.md §2, §9–§10) --------------------------------
+
+    /**
+     * Adopt the user-picked SAF parent: persist the grant, create or adopt
+     * `.Sovereign_GGUFs` inside it, then scan. Never creates a second folder
+     * when another Sovereign app already made one there.
+     */
+    suspend fun adoptSharedFolder(treeUri: Uri) = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        store.persistGrant(treeUri)
+        store.adoptOrCreateFolder() ?: error("Cannot create the shared model folder")
+        refreshSharedStoreLocked()
+        _state.value = _state.value.copy(reply = "Shared model folder ready: " +
+            (store.folderLabel() ?: ".Sovereign_GGUFs"))
+    }
+
+    /** Re-scan the shared folder (header parse + index cross-check + suggestion). */
+    suspend fun rescanSharedStore() = operation(refreshVault = false) {
+        refreshSharedStoreLocked()
+    }
+
+    /** Load a scanned shared model via its fd path (user tap — explicit confirmation). */
+    suspend fun loadSharedModel(model: ScannedModel) = operation(refreshVault = false) {
+        check(machine.state.value == OrbState.IDLE) { "Finish the current turn before switching models" }
+        val tier = HardwareGate.resolveTier(conditions.capabilities())
+        engine.loadSharedModel(model, minOf(tier.contextTokens, 2048),
+            minOf(tier.cpuThreads, 2)).getOrThrow()
+        val status = engine.status.value
+        check(status.modelLoaded) { status.fallbackReason ?: "The shared model could not be loaded" }
+        engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
+        _state.value = _state.value.copy(reply = "Loaded ${model.displayName} from the shared folder. " +
+            "No copy was made into private storage.")
+    }
+
+    /**
+     * Download the approved catalog model into the shared folder (verified
+     * hash + index entry; a tampered download is rejected and leaves no file).
+     * Refuses outright when the shared folder is not set up — never silently
+     * downloads into private storage (SPEC.md §10).
+     */
+    suspend fun downloadSharedModel() = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        val cache = sharedCacheDir ?: error("Shared download cache is unavailable")
+        check(store.hasGrant()) {
+            "Pick the shared model folder first — downloads never go to private storage"
+        }
+        val spec = ModelCatalog.QWEN_2_5_0_5B_INSTRUCT
+        val downloader = SharedGgufDownloader(cache, store)
+        _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = 0f))
+        try {
+            val installed = downloader.download(spec) { received, total ->
+                if (total > 0) {
+                    _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
+                        downloadProgress = received.toFloat() / total.toFloat()))
+                }
+            }
+            refreshSharedStoreLocked()
+            _state.value = _state.value.copy(
+                sharedStore = _state.value.sharedStore.copy(downloadProgress = null),
+                reply = "Downloaded ${installed.displayName} into the shared folder, SHA-256 verified.")
+        } catch (failure: Exception) {
+            _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = null))
+            throw failure
+        }
+    }
+
+    /** Move one legacy private-dir model into the shared folder (copy + verify + delete). */
+    suspend fun migrateLegacyModel(fileName: String) = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        check(store.hasGrant()) { "Pick the shared model folder first" }
+        val file = store.legacyModels().firstOrNull { it.name == fileName }
+            ?: error("Legacy model is no longer present: $fileName")
+        val moved = store.migrateLegacy(file)
+        refreshSharedStoreLocked()
+        _state.value = _state.value.copy(reply = if (moved != null) {
+            "Moved ${moved.displayName} to the shared folder. The private copy was deleted."
+        } else {
+            "$fileName was already moved."
+        })
+    }
+
+    /** Move every migration candidate (one prompt per model in the UI; this is the "Move all" leg). */
+    suspend fun migrateAllLegacy() = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        check(store.hasGrant()) { "Pick the shared model folder first" }
+        var moved = 0
+        store.legacyModels().forEach { file ->
+            if (store.migrateLegacy(file) != null) moved++
+        }
+        refreshSharedStoreLocked()
+        _state.value = _state.value.copy(reply = "Moved $moved legacy model(s) to the shared folder.")
+    }
+
+    /**
+     * Refresh the shared-store UI state and return the auto-load candidate for
+     * [initialize]: a verified model whose hash is catalog-known or was loaded
+     * by this app before. Never throws — callers fall back to the legacy path.
+     */
+    private fun refreshSharedStoreQuietly(): ScannedModel? {
+        val store = sharedModels ?: return null
+        return try {
+            val ui = buildSharedStoreUi(store)
+            _state.value = _state.value.copy(sharedStore = ui)
+            val catalogShas = ModelCatalog.approved.map { it.sha256 }.toSet()
+            ui.models.firstOrNull {
+                it.verified && !it.unrecognized &&
+                    (it.sha256 in catalogShas || store.wasLoadedBefore(it.sha256))
+            }
+        } catch (failure: Exception) {
+            _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
+                setup = store.hasGrant(), grantLost = store.grantLost(),
+                lastScanError = failure.message))
+            null
+        }
+    }
+
+    private fun refreshSharedStoreLocked() {
+        val store = sharedModels ?: return
+        _state.value = _state.value.copy(sharedStore = buildSharedStoreUi(store))
+    }
+
+    private fun buildSharedStoreUi(store: SharedGgufStore): SharedStoreUiState {
+        if (!store.hasGrant()) {
+            return SharedStoreUiState(setup = false, grantLost = store.grantLost(),
+                migrationCandidates = store.legacyModels().map { it.name })
+        }
+        val folder = store.adoptOrCreateFolder()
+        val scan = runCatching { store.scan() }.getOrElse { error ->
+            return SharedStoreUiState(setup = true, folderLabel = store.folderLabel().orEmpty(),
+                grantLost = false, lastScanError = error.message,
+                migrationCandidates = store.legacyModels().map { it.name })
+        }
+        val capabilities = conditions.capabilities()
+        val catalogCandidates = ModelCatalog.approved.map { ScannedModel.fromCatalog(it) }
+        val suggestionResult = ModelSuggester.suggest(
+            present = scan.models,
+            catalog = catalogCandidates,
+            capabilities = capabilities,
+            cpuCores = Runtime.getRuntime().availableProcessors()
+        )
+        val suggestion = (suggestionResult as? SuggestionResult.Suggest)?.suggestion
+        val suggestionNote = when (suggestionResult) {
+            is SuggestionResult.Suggest -> suggestionResult.suggestion.reason
+            is SuggestionResult.None -> suggestionResult.reason
+        }
+        val sharedHashes = scan.models.map { it.sha256 }.toSet()
+        val movedHashes = store.legacyModels()
+            .mapNotNull { runCatching { it.inputStream().use { stream -> sha256Stream(stream) } }.getOrNull() }
+            .filter { store.isMigrated(it) }.toSet()
+        val candidates = GgufMigration.plan(
+            legacyFiles = store.legacyModels(),
+            sharedHashes = sharedHashes,
+            movedHashes = movedHashes
+        )
+        return SharedStoreUiState(
+            setup = folder != null,
+            folderLabel = store.folderLabel().orEmpty(),
+            models = scan.models,
+            unrecognized = scan.unrecognized,
+            suggestion = suggestion,
+            suggestionNote = suggestionNote,
+            migrationCandidates = candidates.map { it.file.name },
+            grantLost = false
+        )
+    }
 
     suspend fun unloadEngine() = operation(refreshVault = false) { engine.unload() }
 

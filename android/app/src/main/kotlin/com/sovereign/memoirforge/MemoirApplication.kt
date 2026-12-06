@@ -8,6 +8,7 @@ import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
 import com.sovereign.memoirforge.ai.JniMemoirBridge
 import com.sovereign.memoirforge.ai.LlamaCppMemoirEngine
 import com.sovereign.memoirforge.ai.ModelStorageManager
+import com.sovereign.memoirforge.ai.SharedGgufStore
 import com.sovereign.memoirforge.core.AndroidDeviceConditions
 import com.sovereign.memoirforge.core.MemoryPressurePolicy
 import com.sovereign.memoirforge.core.MemoirStudio
@@ -64,9 +65,11 @@ class MemoirApplication : Application() {
                 val models = ModelStorageManager(File(filesDir, "models"))
                 val deterministic = DeterministicInterviewerEngine(memoir, lexicalDb)
                 val schema = assets.open("interviewer_actions_schema.json").bufferedReader().use { it.readText() }
+                val sharedModels = SharedGgufStore(this, File(filesDir, "models"))
                 val engine = LlamaCppMemoirEngine(JniMemoirBridge(), deterministic,
-                    AndroidDeviceConditions(this), models, schema)
-                return MemoirStudio(memoir, lexicalDb, persona, engine, models, AndroidDeviceConditions(this))
+                    AndroidDeviceConditions(this), models, schema, sharedModels = sharedModels)
+                return MemoirStudio(memoir, lexicalDb, persona, engine, models, AndroidDeviceConditions(this),
+                    sharedModels = sharedModels, sharedCacheDir = cacheDir)
                     .also { studio = it }
             } catch (failure: Exception) {
                 memoir.close()

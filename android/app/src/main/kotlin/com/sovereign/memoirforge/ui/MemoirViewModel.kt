@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sovereign.memoirforge.MemoirApplication
+import com.sovereign.memoirforge.ai.ScannedModel
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.core.StudioState
 import com.sovereign.memoirforge.data.MemoirExportRequest
@@ -144,6 +145,17 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         val resolver = getApplication<Application>().contentResolver
         run { importModel { resolver.openInputStream(uri) } }
     }
+
+    // Shared GGUF store (SPEC.md §10): the folder picker hands the SAF tree
+    // URI to the studio; everything else is a studio operation. A lost grant
+    // re-prompts through the same picker — nothing here ever downloads
+    // privately as a fallback.
+    fun adoptSharedFolder(uri: Uri) { run { adoptSharedFolder(uri) } }
+    fun rescanSharedStore() { run { rescanSharedStore() } }
+    fun loadSharedModel(model: ScannedModel) { run { loadSharedModel(model) } }
+    fun downloadSharedModel() { run { downloadSharedModel() } }
+    fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
+    fun migrateAllLegacy() { run { migrateAllLegacy() } }
     // P2 (R-04/R-06): the export is rendered and verified into an app-cache staging
     // file before the SAF stream is even opened, then stream-copied in bounded chunks.
     // The two failure kinds stay distinct: failing to open the destination reports

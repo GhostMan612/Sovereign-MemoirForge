@@ -65,6 +65,12 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) model.importModel(uri)
                     else model.run { reportError("No GGUF file was selected.") }
                 }
+                val sharedFolderPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocumentTree()
+                ) { uri ->
+                    if (uri != null) model.adoptSharedFolder(uri)
+                    else model.run { reportError("No shared model folder was selected.") }
+                }
                 val exportPicker = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("text/markdown")
                 ) { uri ->
@@ -199,7 +205,13 @@ class MainActivity : ComponentActivity() {
                                 onEdit = { kind, text -> model.run { editPersona(kind, text) } },
                                 onApply = { model.run { applyPersona() } },
                                 onDiscard = { model.run { discardPersona() } },
-                                onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) })
+                                onImportModel = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                                onSetupSharedFolder = { sharedFolderPicker.launch(null) },
+                                onRescanSharedFolder = model::rescanSharedStore,
+                                onLoadSharedModel = model::loadSharedModel,
+                                onDownloadSharedModel = model::downloadSharedModel,
+                                onMigrateLegacyModel = model::migrateLegacyModel,
+                                onMigrateAllLegacy = model::migrateAllLegacy)
                         }
                         }
                     }
