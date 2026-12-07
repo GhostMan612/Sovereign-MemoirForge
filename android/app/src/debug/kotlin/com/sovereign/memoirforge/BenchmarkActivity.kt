@@ -54,11 +54,17 @@ class BenchmarkActivity : Activity() {
         }
         setContentView(output)
         scope.launch {
-            val result = runCatching { benchmark() }
+            // M-06: cancel-only mode is the smoke script's post-install abort
+            // probe (scripts/wo004-device-smoke.ps1 -Model ...): load the model,
+            // start one generation, cancel it, and write wo003-cancel-probe.json.
+            // The full benchmark is the default; nothing else changes.
+            val cancelOnly = intent?.getStringExtra(EXTRA_MODE) == MODE_CANCEL_ONLY
+            val resultFile = if (cancelOnly) "wo003-cancel-probe.json" else "wo003-benchmark.json"
+            val result = runCatching { if (cancelOnly) cancelProbe() else benchmark() }
             result.exceptionOrNull()?.let { failure ->
                 Log.e("MemoirForgeBenchmark", "Benchmark failed", failure)
                 runCatching {
-                    File(getExternalFilesDir(null), "wo003-benchmark.json").writeText(
+                    File(getExternalFilesDir(null), resultFile).writeText(
                         JSONObject().put("error", failure.stackTraceToString()).toString(2), Charsets.UTF_8)
                 }
             }
@@ -67,6 +73,19 @@ class BenchmarkActivity : Activity() {
                     .getOrElse { "WO-003 benchmark failed: ${it.message}" }
             }
         }
+    }
+
+    companion object {
+        /**
+         * Pack 9 abort SLA (M-06): a mid-generation cancel must land in under
+         * 500 ms wall time. Recorded in the cancel block of every benchmark
+         * artifact as `sla_ms` and asserted by scripts/wo003-benchmark.ps1 —
+         * never a JVM number (the JVM fake's cancel is synchronous and would
+         * prove nothing).
+         */
+        const val ABORT_SLA_MS = 500L
+        const val EXTRA_MODE = "memoirforge.benchmark.mode"
+        const val MODE_CANCEL_ONLY = "cancel-only"
     }
 
     override fun onDestroy() {
@@ -175,6 +194,7 @@ class BenchmarkActivity : Activity() {
         engine.cancelInference()
         val cancelled = pending.await().getOrThrow()
         report.put("cancel", JSONObject()
+            .put("sla_ms", ABORT_SLA_MS)
             .put("wall_ms", SystemClock.elapsedRealtime() - cancelStart)
             .put("returned_action", cancelled::class.simpleName)
             .put("last_turn_engine", engine.status.value.lastTurnEngine?.name)
@@ -197,6 +217,64 @@ class BenchmarkActivity : Activity() {
 
         engine.unload()
         val destination = File(getExternalFilesDir(null), "wo003-benchmark.json")
+        destination.writeText(report.toString(2), Charsets.UTF_8)
+        Log.i("MemoirForgeBenchmark", report.toString())
+        return "${destination.absolutePath}\n\n${report.toString(2)}"
+    }
+
+    /**
+     * M-06 cancel-only probe, run by the device-smoke script with
+     * `--es memoirforge.benchmark.mode cancel-only`: load the verified model,
+     * start one generation, cancel it after 150 ms, and write
+     * wo003-cancel-probe.json with the cancel wall time and fallback reason.
+     * The model setup is deliberately the same shape as benchmark() (the full
+     * benchmark additionally records the install reporting); the cancel
+     * measurement itself is identical.
+     */
+    private suspend fun cancelProbe(): String {
+        val spec = ModelCatalog.default
+        val manager = ModelStorageManager(File(filesDir, "models"))
+        val source = File(getExternalFilesDir(null), "wo003-model.gguf")
+        val installed = manager.installed(spec)
+        val verified = installed != null && manager.verifyHash(installed)
+        val model = if (verified) {
+            installed!!
+        } else {
+            require(source.isFile) { "Push ${spec.fileName} to ${source.absolutePath} before benchmarking" }
+            manager.import(FileInputStream(source), spec)
+        }
+        require(manager.verifyHash(model)) { "Imported model failed post-import SHA-256 verification" }
+        val bridge = JniMemoirBridge()
+        val conditions = AndroidDeviceConditions(this)
+        val fallback = BenchmarkFallback()
+        val engine = LlamaCppMemoirEngine(bridge, fallback, conditions,
+            manager, assets.open("interviewer_actions_schema.json").bufferedReader().use { it.readText() })
+        engine.loadModel(model.file.absolutePath, 2048, 2).getOrThrow()
+        val loaded = engine.status.value
+        require(loaded.modelLoaded) { loaded.fallbackReason ?: "Model did not load" }
+        val cancelStart = SystemClock.elapsedRealtime()
+        val pending = scope.async {
+            engine.evaluateTurn(InterviewTurnContext(3,
+                "I can still hear the radio in the front room.", emptyList(), emptyList(), emptyList()))
+        }
+        delay(150)
+        engine.cancelInference()
+        val cancelled = pending.await().getOrThrow()
+        val report = JSONObject()
+            .put("mode", MODE_CANCEL_ONLY)
+            .put("device", Build.MODEL)
+            .put("android", Build.VERSION.RELEASE)
+            .put("model", spec.displayName)
+            .put("model_bytes", spec.sizeBytes)
+            .put("cancel", JSONObject()
+                .put("sla_ms", ABORT_SLA_MS)
+                .put("wall_ms", SystemClock.elapsedRealtime() - cancelStart)
+                .put("returned_action", cancelled::class.simpleName)
+                .put("last_turn_engine", engine.status.value.lastTurnEngine?.name)
+                .put("fallback_reason", engine.status.value.fallbackReason ?: JSONObject.NULL)
+                .put("model_load_count", engine.status.value.modelLoadCount))
+        engine.unload()
+        val destination = File(getExternalFilesDir(null), "wo003-cancel-probe.json")
         destination.writeText(report.toString(2), Charsets.UTF_8)
         Log.i("MemoirForgeBenchmark", report.toString())
         return "${destination.absolutePath}\n\n${report.toString(2)}"
