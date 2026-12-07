@@ -123,7 +123,7 @@ class VoiceOrbControllerTest {
             override suspend fun distill() { events += "distill" }
         }
         val monitor = object : VoiceOnsetMonitor {
-            override fun start(onVoice: () -> Unit) { voiceOnset = onVoice }
+            override fun start(onVoice: () -> Unit): Boolean { voiceOnset = onVoice; return true }
             override fun stop() { monitorStops++; voiceOnset = null }
         }
         val controller = VoiceOrbController(scope, recorder, stt, tts, store, { permission },

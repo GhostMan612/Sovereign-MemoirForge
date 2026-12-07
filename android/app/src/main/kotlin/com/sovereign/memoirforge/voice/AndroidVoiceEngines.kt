@@ -27,16 +27,25 @@ import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlinx.coroutines.*
 
-internal class AndroidSpeechFocus(context: Context, private val onLoss: () -> Unit) {
+internal class AndroidSpeechFocus(
+    context: Context,
+    usage: Int = AudioAttributes.USAGE_ASSISTANT,
+    private val onDuck: () -> Unit = {},
+    private val onGain: () -> Unit = {},
+    private val onLoss: () -> Unit
+) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setUsage(usage)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setOnAudioFocusChangeListener({ change ->
-            if (change == AudioManager.AUDIOFOCUS_LOSS ||
-                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
-                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) onLoss()
+            when (audioFocusAction(change)) {
+                AudioFocusAction.DUCK -> onDuck()
+                AudioFocusAction.STOP -> onLoss()
+                AudioFocusAction.RESUME -> onGain()
+                AudioFocusAction.IGNORE -> Unit
+            }
         }, Handler(Looper.getMainLooper()))
         .build()
 
@@ -61,7 +70,14 @@ class AndroidVoiceSttEngine(
 
     override suspend fun startListening(
         onPartial: (String) -> Unit, onFinal: (String) -> Unit, clip: AudioClip?, onError: (String) -> Unit
-    ) = withContext(Dispatchers.Main.immediate) {
+    ) {
+        startListeningAttempt(onPartial, onFinal, clip, onError, SttBusyRetry())
+    }
+
+    private suspend fun startListeningAttempt(
+        onPartial: (String) -> Unit, onFinal: (String) -> Unit, clip: AudioClip?, onError: (String) -> Unit,
+        busyRetry: SttBusyRetry
+    ): Unit = withContext(Dispatchers.Main.immediate) {
         cancelImmediately()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw SecurityException("Microphone permission is unavailable. Use text input.")
@@ -105,21 +121,30 @@ class AndroidVoiceSttEngine(
             override fun onEndOfSegmentedSession() { complete(segments.finalText()) }
             override fun onError(error: Int) {
                 if (generation != token) return
+                // m-06: a busy recognizer gets one automatic retry after ~1 s
+                // before anything is surfaced; every other code maps to a
+                // user-facing message (sttErrorMessage), never a raw code.
+                if (busyRetry.shouldRetry(error)) {
+                    scope.launch {
+                        delay(1_000)
+                        if (generation != token) return@launch
+                        runCatching {
+                            startListeningAttempt(onPartial, onFinal, clip, onError, busyRetry)
+                        }.onFailure { failure: Throwable ->
+                            if (generation == token) {
+                                cancelImmediately()
+                                onError(failure.message
+                                    ?: "Offline speech stopped. Audio is kept; type its transcript.")
+                            }
+                        }
+                    }
+                    return
+                }
                 cancelImmediately()
-                onError("Offline speech stopped (code $error). Audio is kept; type its transcript or check the offline language pack.")
+                onError(sttErrorMessage(error))
             }
         })
-        input.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionLanguage(Locale.getDefault()))
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
-            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
-        })
+        input.startListening(sttRecognitionIntent(recognitionLanguage(Locale.getDefault()), pipe[0]))
         decoding = SttDecodeJob(scope, decoder).also { job ->
             job.start(context.filesDir, source.audioPath,
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) { failure ->
@@ -131,6 +156,7 @@ class AndroidVoiceSttEngine(
                 }
             }
         }
+        Unit
     }
 
     override suspend fun stopListening() = withContext(Dispatchers.Main.immediate) { cancelImmediately() }
@@ -210,11 +236,36 @@ class AndroidVoiceSttEngine(
     }
 }
 
+/**
+ * m-01: the recognition intent, extracted so tests can assert on it. The
+ * segmented-session extra is a Boolean — the old code passed
+ * `RecognizerIntent.EXTRA_AUDIO_SOURCE` (a String key name) as the value, so
+ * segmented mode never engaged.
+ */
+internal fun sttRecognitionIntent(language: String, audioSource: ParcelFileDescriptor): Intent =
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audioSource)
+        putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, true)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+        putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
+    }
+
 fun recognitionLanguage(locale: Locale): String = locale.stripExtensions().toLanguageTag()
 
 class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
     private val main = Handler(Looper.getMainLooper())
-    private val focus = AndroidSpeechFocus(context) { failCurrent("Speech audio focus was lost.") }
+    // m-15: a duck lowers the volume of the chunks still to come instead of
+    // failing the readback; a gain restores it. The current chunk keeps its
+    // volume — chunks are short, so the duck lands within a chunk at most.
+    private var ducked = false
+    private val focus = AndroidSpeechFocus(context,
+        onDuck = { ducked = true },
+        onGain = { ducked = false }) { failCurrent("Speech audio focus was lost.") }
     private var tts: TextToSpeech? = null
     private var ready: CompletableDeferred<Unit>? = null
     private var generation = 0L
@@ -231,10 +282,16 @@ class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
         ensureActive()
         if (token != generation) return@withContext
         val engine = checkNotNull(tts)
-        val local = engine.voices?.filter { !it.isNetworkConnectionRequired }
-            ?.firstOrNull { it.locale.language == Locale.getDefault().language }
-            ?: engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" }
-            ?: error("No offline TTS voice is installed. The response remains on screen.")
+        // M-08: the voice-selection preference order lives in
+        // selectOfflineVoice; the engine only maps TextToSpeech voices to
+        // candidates and back.
+        val selected = selectOfflineVoice(
+            engine.voices?.map { OfflineVoiceCandidate(it.locale, it.isNetworkConnectionRequired) },
+            Locale.getDefault().language
+        ) ?: error("No offline TTS voice is installed. The response remains on screen.")
+        val local = engine.voices?.firstOrNull {
+            !it.isNetworkConnectionRequired && it.locale.language == selected.locale.language
+        } ?: error("No offline TTS voice is installed. The response remains on screen.")
         check(engine.setVoice(local) == TextToSpeech.SUCCESS) { "Cannot select the offline TTS voice." }
         check(focus.acquire()) { "Speech audio focus was not granted." }
         chunks.addAll(echoChunks(text, EchoMode.RAW).map { it.spokenText })
@@ -278,7 +335,10 @@ class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
         }
         activeId = "$token:${System.nanoTime()}"
         val engine = tts ?: return
-        if (engine.speak(chunks.removeFirst(), TextToSpeech.QUEUE_FLUSH, null, activeId) == TextToSpeech.ERROR)
+        val params = android.os.Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (ducked) 0.2f else 1.0f)
+        }
+        if (engine.speak(chunks.removeFirst(), TextToSpeech.QUEUE_FLUSH, params, activeId) == TextToSpeech.ERROR)
             failCurrent("Offline speech playback failed.")
     }
 
@@ -292,6 +352,7 @@ class AndroidVoiceTtsEngine(private val context: Context) : VoiceTtsEngine {
         activeId = null
         completion = null
         chunks.clear()
+        ducked = false
         runCatching { tts?.stop() }
         focus.release()
     }
