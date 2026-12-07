@@ -2,7 +2,7 @@
 
 Offline-first native Kotlin Android autobiographical memoir studio modeled directly on the **Sovereign LexiForge** architecture (`Mind-Body-Soul` static KV-prefix cached GGUF runtime + pre-computed SQLite FTS5 lexical engine), specialized for hands-free voice interviewing, sensory memory recall, living timeline & cast tracking, and voice-preserving memoir prose craft.
 
-## Current status — WO-004 complete; WO-005B and WO-006 closed; 6 Dec reconciliation merged PRs #1–#17 (handbooks, doc-publishing + backup audit fixes, shared GGUF store); 307 JVM tests green in CI; see `docs/REPO_STATE.md`
+## Current status — WO-004 complete; WO-005B and WO-006 closed; round-2 reconciliation closeout (6–7 Dec 2026) merged PRs #20–#30 on main 3b7da70 (multimedia + backup audit fixes, doc-publishing P3/P6–P11 build-ready specs); 405 JVM tests green in CI; 0 open PRs/issues; see `docs/REPO_STATE.md`
 
 - Compose Orb, Vault, Manuscript, and Settings screens use real private SQLite repositories.
 - Text input works on every supported device. Voice turns are captured once as private AAC `.m4a` clips; on Android 13+ the saved audio is transcribed by the on-device recognizer after a pause, without a second microphone client or cloud fallback.
