@@ -17,20 +17,14 @@ Folder card), `ui/MemoirViewModel.kt`, `MainActivity.kt` (SAF tree picker).
 ## D1. First-run setup + persistent grant (Moto G 2025)
 
 1. Fresh install (or Clear storage). Open Settings → Shared Model Folder.
-2. In the Files app, create a folder named `.Sovereign_GGUFs` at the top
-   of internal storage (not inside Documents).
-3. Back in MemoirForge, tap "Set up shared model folder". In the system
-   folder picker, navigate to the top of internal storage and pick the
-   `.Sovereign_GGUFs` folder itself. Android 11+ will not let an app pick
-   the storage root itself — pick the folder, not the root. (Picking a
-   bare parent such as Documents must be refused with the "pick the folder
-   itself" message; no second `.Sovereign_GGUFs` is ever created.)
-4. Accept: Settings shows `/storage/emulated/0/.Sovereign_GGUFs` (check
-   with a file manager that shows hidden files, or
-   `adb shell ls /sdcard/.Sovereign_GGUFs`).
-5. Kill the app (swipe away) and reopen. Settings still shows
-   `/storage/emulated/0/.Sovereign_GGUFs` — the grant persisted across restart.
-6. Repeat with an app that already created the folder (HuntingDog /
+2. Tap "Set up shared model folder". Pick **Documents** in the system
+   folder picker.
+3. Accept: a hidden `.Sovereign_GGUFs` folder appears under Documents
+   (check with a file manager that shows hidden files, or `adb shell ls
+   /sdcard/Documents/.Sovereign_GGUFs`).
+4. Kill the app (swipe away) and reopen. Settings still shows
+   `Documents/.Sovereign_GGUFs` — the grant persisted across restart.
+5. Repeat with an app that already created the folder (HuntingDog /
    LexiForge, once they land their integrations): the second app must
    **adopt** the same folder, never create a second `.Sovereign_GGUFs`.
 
@@ -108,8 +102,8 @@ nothing behind.
 3. The app must NOT silently download a model into private storage while
    the grant is lost (tap Download with no grant: it refuses with
    "Pick the shared model folder first").
-4. Re-pick the `.Sovereign_GGUFs` folder itself: the same folder is
-   adopted with its models intact.
+4. Re-pick Documents: the same `.Sovereign_GGUFs` is adopted with its
+   models intact.
 
 Accept: grant loss is visible and re-prompts; no silent private download.
 
@@ -122,27 +116,24 @@ be "No known model fits" — never a 3B+ recommendation on this device.
 (LFM3-1.7B, when present, is suggested: ~1.07 GB fits the 1.1 GB tier
 ceiling. The JVM `ModelSuggesterTest` pins all three cases.)
 
-## D7. Legacy Documents folder migration (Moto G 2025)
+## D7. Legacy root folder migration (Moto G 2025)
 
-Precondition: a build predating the root re-point, with models in
-`Documents/.Sovereign_GGUFs` (the old canonical location).
+Precondition: a build from the PR #40 window, with models in
+`/storage/emulated/0/.Sovereign_GGUFs` (the short-lived root location).
 
-1. Update to this build. Settings still shows the old folder working
-   (`Documents/.Sovereign_GGUFs`) — existing installs are not broken by
-   the re-point.
-2. Settings shows the legacy card: "Your models are still in the old
-   shared folder (Documents/.Sovereign_GGUFs)". No Move button yet.
-3. In the Files app, create `.Sovereign_GGUFs` at the top of internal
-   storage. Tap "Change folder" and pick that folder. Settings now shows
-   `/storage/emulated/0/.Sovereign_GGUFs`, and the legacy card gains a
-   "Move models to the new shared folder" button.
-4. Tap Move. Accept: every `*.gguf` appears in the root folder with a
-   `models.json` entry, the old copies are deleted, and the legacy
+1. Update to this build. Settings shows the legacy card: "Your models are
+   still in the old shared folder (/storage/emulated/0/.Sovereign_GGUFs)".
+   No Move button yet.
+2. Tap "Set up shared model folder" and pick **Documents**. Settings now
+   shows `Documents/.Sovereign_GGUFs`, and the legacy card gains a "Move
+   models to the shared folder" button.
+3. Tap Move. Accept: every `*.gguf` appears in `Documents/.Sovereign_GGUFs`
+   with a `models.json` entry, the old copies are deleted, and the legacy
    folder itself is removed (it was empty afterwards). The card never
    reappears — not on relaunch, not after a rescan.
-5. Collision leg (laptop): place a different file under the same name in
-   both folders before tapping Move. Accept: the root copy is kept, the
-   legacy copy is left in place, the move reports the failure by name,
+4. Collision leg (laptop): place a different file under the same name in
+   both folders before tapping Move. Accept: the Documents copy is kept,
+   the root copy is left in place, the move reports the failure by name,
    and the card stays until the user resolves it manually.
 
 Accept: copy + verify + delete, once, never re-prompted; collisions never
@@ -150,17 +141,14 @@ overwrite and never lose a model.
 
 ## Decided (Glenn's call, 6 Dec 2026)
 
-- **Canonical shared folder**: **`/storage/emulated/0/.Sovereign_GGUFs`**
-  — internal-storage root, one folder, shared by all Sovereign AI apps,
-  never downloaded twice (Glenn's global call, 6 Dec 2026 21:42 CST,
-  Atlas chat). Documents is OUT. The SAF picker cannot grant the storage
-  root itself (Android 11+), so onboarding never asks for the root: the
-  user creates `.Sovereign_GGUFs` at the root in their file manager and
-  picks that folder in the picker; the stored grant points at the folder
-  itself. A bare parent pick is refused before anything is persisted.
-  Legacy `Documents/.Sovereign_GGUFs` installs are detected and migrated
-  by the app (copy + SHA-256 verify + delete, D7) — no model is lost and
-  no second folder is ever created.
+- **Canonical shared folder**: **`Documents/.Sovereign_GGUFs`** — inside a
+  user-picked parent via SAF, one folder shared by all Sovereign AI apps.
+  Glenn briefly called the storage root canonical (21:42 CST, 6 Dec 2026)
+  and PR #40 re-pointed the store there; he reversed it the same evening
+  (22:13 CST — keep Documents, root work stopped) and the root re-point
+  was reverted. Installs that adopted the root folder in the PR #40 window
+  are detected and migrated back by the app (copy + SHA-256 verify +
+  delete, D7) — no model is lost and no second folder is ever created.
 - **Catalog model**: the default catalog model is **Qwen3.5-0.8B**, pinned
   to the bartowski build (`bartowski/Qwen_Qwen3.5-0.8B-GGUF`,
   `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf`, 579,615,840 bytes, SHA-256
@@ -180,9 +168,6 @@ overwrite and never lose a model.
   (`SharedGgufDownloader`); the resume-against-a-real-host leg is part of
   D4 rather than CI (no network in unit tests).
 - **Two folders**: if the user picks a different parent in each app, two
-  `.Sovereign_GGUFs` folders result. The onboarding copy names the root
-  folder (`/storage/emulated/0/.Sovereign_GGUFs`) as the canonical one to
-  keep all five apps on the same one, and a bare-parent pick is refused
-  by the app (classify gate) instead of creating a folder there. The old
-  Documents folder is the legacy-migration case (D7), not a second live
-  folder (known limitation, spec v1 §10).
+  `.Sovereign_GGUFs` folders result. The onboarding copy names Documents
+  as the canonical parent to keep all five apps on the same one (known
+  limitation, spec v1 §10).
