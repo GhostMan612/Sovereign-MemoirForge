@@ -44,7 +44,8 @@ fun OrbScreen(
     onDraft: (String) -> Unit, onSubmit: () -> Unit, onMic: () -> Unit,
     onOrbTap: () -> Unit, onStop: () -> Unit, onRetry: () -> Unit,
     onPreset: (GrillingPreset) -> Unit, onNewSession: (String) -> Unit, onEndSession: () -> Unit,
-    onDistill: () -> Unit, onEcho: () -> Unit, audioCues: SharedFlow<OrbAudioCue>
+    onDistill: () -> Unit, onEcho: () -> Unit, audioCues: SharedFlow<OrbAudioCue>,
+    onDiscardPendingClip: () -> Unit = {}, onDiscardDamagedClip: (String) -> Unit = {}
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var promptEra by rememberSaveable { mutableStateOf<String?>(null) }
@@ -172,7 +173,27 @@ fun OrbScreen(
                 Column {
                     Text("Your recording is kept. Retry offline recognition or type its transcript below.",
                         color = MaterialTheme.colorScheme.secondary)
-                    TextButton(onClick = onRetry) { Text("Retry saved transcript") }
+                    // BR-10: the queue behind the current clip, and the
+                    // discard half of re-link-or-delete.
+                    if (voice.pendingQueue.isNotEmpty())
+                        Text("${voice.pendingQueue.size} more recovered clip(s) waiting after this one.",
+                            style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onRetry) { Text("Retry saved transcript") }
+                        TextButton(onClick = onDiscardPendingClip) { Text("Discard clip") }
+                    }
+                }
+            if (voice.damagedClips.isNotEmpty() && idle)
+                Column {
+                    Text("Damaged clip(s) that cannot be transcribed — delete them or leave them in the vault:",
+                        color = MaterialTheme.colorScheme.secondary)
+                    voice.damagedClips.forEach { damaged ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${damaged.audioPath.substringAfterLast("/")} — ${damaged.reason}",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { onDiscardDamagedClip(damaged.audioPath) }) { Text("Delete") }
+                        }
+                    }
                 }
         }
         item {

@@ -20,6 +20,11 @@ enum class PersonaFile(val fileName: String) {
 
 class PersonaStore(private val directory: File, defaults: (PersonaFile) -> String) {
     private val journal = File(directory, ".apply-journal.json")
+    // BR-21: the draft sidecar. Edits are buffered in memory until Apply;
+    // without this file a process death loses them. The sidecar holds only
+    // drafts — the applied files stay the source of truth, and Apply /
+    // Discard delete the sidecar.
+    private val draftsFile = File(directory, ".drafts.json")
     private val _applied: MutableStateFlow<Map<PersonaFile, String>>
     private val _drafts: MutableStateFlow<Map<PersonaFile, String>>
 
@@ -36,7 +41,7 @@ class PersonaStore(private val directory: File, defaults: (PersonaFile) -> Strin
             file.readText(Charsets.UTF_8)
         }
         _applied = MutableStateFlow(initial)
-        _drafts = MutableStateFlow(initial)
+        _drafts = MutableStateFlow(restoreDrafts(initial))
     }
 
     val applied get() = _applied.asStateFlow()
@@ -47,10 +52,14 @@ class PersonaStore(private val directory: File, defaults: (PersonaFile) -> Strin
     fun edit(kind: PersonaFile, text: String) {
         require(text.toByteArray(Charsets.UTF_8).size <= MAX_FILE_BYTES) { "Keep each persona file under 64 KiB" }
         _drafts.value = _drafts.value + (kind to text)
+        persistDrafts()
     }
 
     @Synchronized
-    fun discard() { _drafts.value = _applied.value }
+    fun discard() {
+        _drafts.value = _applied.value
+        runCatching { draftsFile.delete() }
+    }
 
     @Synchronized
     fun apply(): PersonaPrefix {
@@ -61,6 +70,7 @@ class PersonaStore(private val directory: File, defaults: (PersonaFile) -> Strin
             }.toString())
             PersonaFile.entries.forEach { atomicWrite(File(directory, it.fileName), next.getValue(it)) }
             check(journal.delete()) { "Cannot finish persona apply" }
+            runCatching { draftsFile.delete() }
             _applied.value = next
         }
         return prefix()
@@ -78,6 +88,36 @@ class PersonaStore(private val directory: File, defaults: (PersonaFile) -> Strin
         val hash = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         return PersonaPrefix(content.getValue(PersonaFile.SOUL), content.getValue(PersonaFile.INTENT),
             content.getValue(PersonaFile.MEMORY), hash)
+    }
+
+    /**
+     * BR-21: restore buffered drafts from the sidecar. A missing key falls
+     * back to the applied text; a corrupt sidecar must not brick the
+     * store, so it is dropped and the drafts fall back to applied.
+     */
+    private fun restoreDrafts(applied: Map<PersonaFile, String>): Map<PersonaFile, String> {
+        if (!draftsFile.exists()) return applied
+        return try {
+            val saved = JSONObject(draftsFile.readText(Charsets.UTF_8))
+            applied.mapValues { (kind, text) ->
+                if (saved.has(kind.fileName)) saved.getString(kind.fileName) else text
+            }
+        } catch (failure: Exception) {
+            runCatching { draftsFile.delete() }
+            applied
+        }
+    }
+
+    /** BR-21: persist the buffered drafts on every edit. */
+    private fun persistDrafts() {
+        val drafts = _drafts.value
+        if (drafts == _applied.value) {
+            runCatching { draftsFile.delete() }
+            return
+        }
+        atomicWrite(draftsFile, JSONObject().apply {
+            PersonaFile.entries.forEach { put(it.fileName, drafts.getValue(it)) }
+        }.toString())
     }
 
     private fun atomicWrite(target: File, text: String) {

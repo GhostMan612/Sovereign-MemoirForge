@@ -153,9 +153,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onStop = model::stopAudio,
                                 onRetry = model::retryTranscription,
+                                onDiscardPendingClip = model::discardPendingClip,
+                                onDiscardDamagedClip = model::discardDamagedClip,
                                 onPreset = { model.run { choosePreset(it) } },
                                 onNewSession = { model.run { newSession(it) } },
-                                onEndSession = { model.run { endSession() } },
+                                onEndSession = model::endSession,
                                 onDistill = model::distill,
                                 onEcho = { model.readback(state.echoMode) },
                                 audioCues = model.audioCues

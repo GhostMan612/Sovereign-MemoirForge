@@ -327,8 +327,20 @@ class MemoirStudio(
         _state.value = _state.value.copy(activeSessionId = id, reply = "")
     }
 
-    suspend fun endSession() = operation {
+    /**
+     * BR-10: ending the session while a recovered clip is waiting would
+     * orphan it — no later scan looks at non-active sessions, and the
+     * next launch's sweep would offer it again, but the session it
+     * belongs to would already be finished. Block (do not carry): the
+     * caller supplies whether a clip is pending — the studio itself
+     * cannot see the orb controller's queue — and the session stays
+     * active so the transcript can be saved or the clip discarded first.
+     */
+    suspend fun endSession(pendingClipPresent: Boolean = false) = operation {
         check(machine.state.value == OrbState.IDLE)
+        check(!pendingClipPresent) {
+            "A recovered clip is waiting — save or discard its transcript before ending the session"
+        }
         _state.value.activeSessionId?.let { memoir.finishSession(it) }
         _state.value = _state.value.copy(activeSessionId = null)
     }

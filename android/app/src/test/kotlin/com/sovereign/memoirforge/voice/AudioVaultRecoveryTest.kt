@@ -44,6 +44,57 @@ class AudioVaultRecoveryTest {
         assertEquals(first.canonicalPath,
             AudioVaultRecovery.findPending(temporary.root, 1, emptySet()) { 1800 }!!.audioPath)
     }
+
+    // BR-10: the startup sweep returns EVERY orphan, across sessions —
+    // not just the first file for the active session.
+    @Test fun scanPendingReturnsEveryOrphanAcrossSessions() {
+        val first = clip("session_1_100.m4a")
+        val third = clip("session_1_200.m4a")
+        val second = clip("session_2_100.m4a")
+        val found = AudioVaultRecovery.scanPending(temporary.root, emptySet()) { 1800 }
+        assertEquals(
+            listOf(first.canonicalPath, third.canonicalPath, second.canonicalPath),
+            found.filterIsInstance<PendingClipResult.Recoverable>().map { it.clip.audioPath })
+    }
+
+    // BR-10: a duration-0 clip is surfaced as damaged, never silently skipped.
+    @Test fun durationZeroClipIsSurfacedAsDamagedNotSkipped() {
+        val file = clip("session_1_123.m4a")
+        val found = AudioVaultRecovery.scanPending(temporary.root, emptySet()) { 0 }
+        assertEquals(1, found.size)
+        val damaged = found.single() as PendingClipResult.Damaged
+        assertEquals(1L, damaged.clip.sessionId)
+        assertEquals(file.canonicalPath, damaged.clip.audioPath)
+        assertTrue(damaged.clip.reason.isNotBlank())
+        assertTrue(file.exists())
+        // And it is never offered as a transcribable clip.
+        assertNull(AudioVaultRecovery.findPending(temporary.root, 1, emptySet()) { 0 })
+    }
+
+    @Test fun unreadableClipIsSurfacedAsDamaged() {
+        clip("session_1_123.m4a")
+        val found = AudioVaultRecovery.scanPending(temporary.root, emptySet()) { error("invalid container") }
+        assertEquals(1, found.size)
+        assertTrue(found.single() is PendingClipResult.Damaged)
+    }
+
+    @Test fun emptyFileIsSurfacedAsDamaged() {
+        val file = clip("session_1_123.m4a")
+        file.writeBytes(byteArrayOf())
+        val found = AudioVaultRecovery.scanPending(temporary.root, emptySet()) { 1800 }
+        assertEquals(1, found.size)
+        assertTrue(found.single() is PendingClipResult.Damaged)
+    }
+
+    @Test fun linkedClipsAndForeignNamesAreNeverSwept() {
+        val linked = clip("session_1_100.m4a")
+        clip("session_1_200.m4a")
+        clip("arbitrary.m4a")
+        val found = AudioVaultRecovery.scanPending(temporary.root, setOf(linked.canonicalPath)) { 1800 }
+        assertEquals(listOf("session_1_200.m4a"),
+            found.filterIsInstance<PendingClipResult.Recoverable>().map { File(it.clip.audioPath).name })
+    }
+
     @Test fun unfinalisedOrphansAreSweptAndLinkedOrUsableFilesAreUntouched() {
         val orphan = clip("session_1_100.m4a")
         val usable = clip("session_1_200.m4a")
@@ -61,6 +112,7 @@ class AudioVaultRecoveryTest {
         assertTrue(usable.exists())
         assertTrue(linkedOrphan.exists())
     }
+
     @Test fun sweepIgnoresForeignNamesAndNonFiles() {
         val foreign = clip("arbitrary.m4a")
         val deleted = AudioVaultRecovery.sweepOrphans(temporary.root, emptySet()) { 0 }

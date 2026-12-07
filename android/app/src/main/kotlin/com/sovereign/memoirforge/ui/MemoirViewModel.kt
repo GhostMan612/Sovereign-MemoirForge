@@ -98,19 +98,25 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 callActive = callState::invoke)
             controller = voiceController
             output.onError = voiceController::fail
-            opened.state.value.activeSessionId?.let { session ->
-                val linked = opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet()
-                val recovered = withContext(Dispatchers.IO) {
-                    AudioVaultRecovery.findPending(application.filesDir, session, linked)
-                }
-                recovered?.let(voiceController::restorePendingClip)
-                // M-01 orphan sweep: unfinalised .m4a files a dead process
-                // left behind can never be re-linked (duration reads as 0);
-                // remove them best-effort so they do not accumulate forever.
-                withContext(Dispatchers.IO) {
-                    AudioVaultRecovery.sweepOrphans(application.filesDir, linked)
-                }
+            // M-01 orphan sweep + BR-10 recovery queue, every launch (not
+            // only when a session is active). The sweep runs first: a dead
+            // process's unfinalised .m4a (duration reads as 0) can never be
+            // re-linked, so it is deleted best-effort instead of accumulating
+            // forever. scanPending then recovers every remaining unlinked
+            // clip across all sessions into the orb's queue (Retry/Discard)
+            // and surfaces anything still damaged instead of silently
+            // skipping it.
+            val linked = opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet()
+            withContext(Dispatchers.IO) {
+                AudioVaultRecovery.sweepOrphans(application.filesDir, linked)
             }
+            val scan = withContext(Dispatchers.IO) {
+                AudioVaultRecovery.scanPending(application.filesDir, linked)
+            }
+            val recoverable = scan.filterIsInstance<PendingClipResult.Recoverable>().map { it.clip }
+            val damaged = scan.filterIsInstance<PendingClipResult.Damaged>().map { it.clip }
+            if (recoverable.isNotEmpty()) voiceController.restorePendingClips(recoverable)
+            if (damaged.isNotEmpty()) voiceController.restoreDamagedClips(damaged)
             if (foreground) voiceController.onForeground()
             scope.launch { voiceController.state.collect { _voice.value = it } }
             scope.launch { voiceController.audioCues.collect { _audioCues.emit(it) } }
@@ -252,6 +258,17 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
     fun cancelInference() { studio?.cancelInference() }
+    /**
+     * BR-10: ending the session is gated on the pending-clip queue — the
+     * studio refuses while a recovered clip waits, so the session stays
+     * active until its transcript is saved or the clip is discarded.
+     */
+    fun endSession() {
+        val pending = controller?.state?.value?.pendingClip != null
+        run { endSession(pendingClipPresent = pending) }
+    }
+    fun discardPendingClip() { controller?.discardPendingClip() }
+    fun discardDamagedClip(audioPath: String) { controller?.discardDamagedClip(audioPath) }
     fun onForeground() { foreground = true; controller?.onForeground() }
     fun onStop() {
         foreground = false

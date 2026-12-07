@@ -67,6 +67,45 @@ class PersonaStoreTest {
         assertEquals(before, store.prefix())
     }
 
+    // BR-21: drafts survive a process death (a new store on the same
+    // directory) via the .drafts.json sidecar; the applied files are
+    // never touched by a draft.
+    @Test fun draftsSurviveANewStoreInstanceViaTheSidecar() {
+        val store = store()
+        store.edit(PersonaFile.SOUL, "Draft soul")
+        store.edit(PersonaFile.INTENT, "Draft intent")
+        assertTrue(File(temporary.root, ".drafts.json").exists())
+        val reopened = store()
+        assertEquals("Draft soul", reopened.drafts.value[PersonaFile.SOUL])
+        assertEquals("Draft intent", reopened.drafts.value[PersonaFile.INTENT])
+        assertTrue(reopened.hasPendingChanges)
+        assertEquals("Default SOUL\n", File(temporary.root, "soul.md").readText())
+        assertEquals(store.prefix(), reopened.prefix())
+    }
+
+    @Test fun applyAndDiscardBothClearTheDraftSidecar() {
+        val store = store()
+        store.edit(PersonaFile.SOUL, "Draft soul")
+        store.apply()
+        assertFalse(File(temporary.root, ".drafts.json").exists())
+        assertFalse(store.hasPendingChanges)
+        store.edit(PersonaFile.SOUL, "Another draft")
+        assertTrue(File(temporary.root, ".drafts.json").exists())
+        store.discard()
+        assertFalse(File(temporary.root, ".drafts.json").exists())
+        assertEquals(store.applied.value, store.drafts.value)
+    }
+
+    @Test fun corruptDraftSidecarFallsBackToAppliedAndIsDropped() {
+        val store = store()
+        store.edit(PersonaFile.SOUL, "Draft soul")
+        File(temporary.root, ".drafts.json").writeText("not json")
+        val reopened = store()
+        assertEquals("Default SOUL\n", reopened.drafts.value[PersonaFile.SOUL])
+        assertFalse(reopened.hasPendingChanges)
+        assertFalse(File(temporary.root, ".drafts.json").exists())
+    }
+
     @Test fun existingUserFilesAreNotOverwrittenByDefaults() {
         File(temporary.root, "memory.md").writeText("A private memory.")
         val store = store()
