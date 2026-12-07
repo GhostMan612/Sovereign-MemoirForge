@@ -114,12 +114,15 @@ class MissingModelScanTest {
 
     @Test fun fitInfoForDefaultModelOnMotoG() {
         // 0.8B × 4.85 bits / 8 × 1.15 + flat 64 MiB KV reserve (no dims).
+        // The weights double is 484,999,999.99999994, so the ×1.15
+        // truncation lands one byte below the decimal-math value — this
+        // exact value is the formula's output, not a rounding choice.
         val ui = toMissingUi(
             findMissingModels(ModelCatalog.approved, emptyList()),
             recommendedFileName = null, capabilities = motoG
         )
         val entry = ui.first { it.spec.fileName == qwen35.fileName }
-        assertEquals(624_858_864L, entry.expectedRamBytes)
+        assertEquals(624_858_863L, entry.expectedRamBytes)
         assertTrue(entry.fitsThisDevice)
     }
 
