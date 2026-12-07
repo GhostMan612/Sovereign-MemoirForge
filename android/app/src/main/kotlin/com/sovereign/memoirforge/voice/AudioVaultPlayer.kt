@@ -6,12 +6,11 @@ package com.sovereign.memoirforge.voice
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class AudioVaultPlayer(context: Context) {
-    private val directory = File(context.filesDir, "memoir_vault/audio").canonicalFile
+    private val directory = AudioVaultPolicy.vaultAudioDir(context.filesDir)
     private val focus = AndroidSpeechFocus(context) { stop() }
     private var player: MediaPlayer? = null
     private var generation = 0L
@@ -21,10 +20,7 @@ class AudioVaultPlayer(context: Context) {
     fun play(path: String, onError: (String) -> Unit) {
         stop()
         try {
-            val file = File(path).canonicalFile
-            require(file.parentFile == directory && file.extension == "m4a" && file.isFile) {
-                "This original audio clip is unavailable in the private vault."
-            }
+            val file = AudioVaultPolicy.requireVaultClip(directory, path)
             check(focus.acquire()) { "Audio playback focus was not granted." }
             val token = generation
             val current = MediaPlayer()

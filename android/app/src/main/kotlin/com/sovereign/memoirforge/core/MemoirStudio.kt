@@ -76,7 +76,11 @@ class MemoirStudio(
         DeviceCapabilities(4_000_000_000L, Long.MAX_VALUE, 0)
     },
     private val sharedModels: SharedGgufStore? = null,
-    private val sharedCacheDir: File? = null
+    private val sharedCacheDir: File? = null,
+    // M-04: the vault audio dir the delete operations unlink clips from.
+    // Null only in tests that never delete audio; production always passes
+    // filesDir/memoir_vault/audio via MemoirApplication.
+    private val audioVaultDir: File? = null
 ) {
     private val mutex = Mutex()
     private val machine = OrbStateMachine()
@@ -575,6 +579,51 @@ class MemoirStudio(
     suspend fun deleteScene(id: Long) = operation { memoir.deleteScene(id) }
     suspend fun deleteEntity(id: Long) = operation { memoir.deleteEntity(id) }
     suspend fun deleteOpenLoop(id: Long) = operation { memoir.deleteOpenLoop(id) }
+
+    // M-04: utterance/session deletion. The DB row goes first, then each
+    // returned audio file is unlinked only when it is confined to the vault
+    // audio dir (AudioVaultPolicy) — a stored path outside the vault is
+    // never unlinked. An unlink failure after the row is gone is surfaced
+    // as a studio error rather than swallowed: the recording is deleted,
+    // the file may still be on the device, and the user is told so.
+    suspend fun deleteUtterance(id: Long) = operation {
+        deleteVaultAudioFiles(listOfNotNull(memoir.deleteUtterance(id)))
+    }
+
+    suspend fun deleteSession(id: Long) = operation {
+        deleteVaultAudioFiles(memoir.deleteSession(id))
+        if (_state.value.activeSessionId == id) _state.value = _state.value.copy(activeSessionId = null)
+    }
+
+    // The refusal-guarded variant of deleteSession: only an empty session
+    // goes through here. Kept (rather than removed as dead API) because
+    // deleteEmptySession refuses non-empty sessions instead of erasing
+    // voice — the Studio operation is what wires the DB method to the UI.
+    suspend fun deleteEmptySession(id: Long) = operation {
+        memoir.deleteEmptySession(id)
+        if (_state.value.activeSessionId == id) _state.value = _state.value.copy(activeSessionId = null)
+    }
+
+    private fun deleteVaultAudioFiles(paths: List<String>) {
+        val unlinked = mutableListOf<String>()
+        for (path in paths) {
+            val dir = audioVaultDir
+            // No vault dir configured (only in tests that never pass one):
+            // the file cannot be confinement-checked, so it is never
+            // unlinked — and the failure is surfaced, not swallowed.
+            if (dir == null) {
+                unlinked += path
+                continue
+            }
+            if (!AudioVaultPolicy.isVaultClip(dir, path)) continue
+            val file = File(path).canonicalFile
+            if (!file.delete()) unlinked += path
+        }
+        check(unlinked.isEmpty()) {
+            "The recording was deleted, but its audio file could not be removed. The file may still be on this device."
+        }
+    }
+
     suspend fun renameSession(id: Long, title: String) = operation { memoir.renameSession(id, title) }
 
     suspend fun searchScenes(text: String) = operation(refreshVault = false) {

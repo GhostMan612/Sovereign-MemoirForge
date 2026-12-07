@@ -169,6 +169,8 @@ class MainActivity : ComponentActivity() {
                                 playingPath = playing, onPlay = model::playClip,
                                 onRenameSession = { id, title -> model.run { renameSession(id, title) } },
                                 onDeleteOpenLoop = { id -> model.run { deleteOpenLoop(id) } },
+                                onDeleteUtterance = { id -> model.run { deleteUtterance(id) } },
+                                onDeleteSession = { id -> model.run { deleteSession(id) } },
                                 onSearchScenes = { query -> model.run { searchScenes(query) } },
                                 onSearchLexemes = { query -> model.run { searchLexemes(query) } })
                             "Manuscript" -> ManuscriptScreen(state,

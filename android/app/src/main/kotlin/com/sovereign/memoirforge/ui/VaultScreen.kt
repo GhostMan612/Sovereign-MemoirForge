@@ -22,6 +22,7 @@ import com.sovereign.memoirforge.data.OpenLoop
 import com.sovereign.memoirforge.data.Session
 import com.sovereign.memoirforge.data.Scene
 import com.sovereign.memoirforge.data.Speaker
+import com.sovereign.memoirforge.data.Utterance
 
 @Composable
 fun VaultScreen(
@@ -33,6 +34,8 @@ fun VaultScreen(
     onPlay: (String) -> Unit = {},
     onRenameSession: (Long, String) -> Unit,
     onDeleteOpenLoop: (Long) -> Unit,
+    onDeleteUtterance: (Long) -> Unit,
+    onDeleteSession: (Long) -> Unit,
     onSearchScenes: (String) -> Unit,
     onSearchLexemes: (String) -> Unit
 ) {
@@ -42,6 +45,8 @@ fun VaultScreen(
     var editing by remember { mutableStateOf<Scene?>(null) }
     var renamingSession by remember { mutableStateOf<Session?>(null) }
     var confirmDeleteLoop by remember { mutableStateOf<OpenLoop?>(null) }
+    var confirmDeleteUtterance by remember { mutableStateOf<Utterance?>(null) }
+    var confirmDeleteSession by remember { mutableStateOf<Session?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_vault), contentScale = ContentScale.Crop),
         contentPadding = PaddingValues(20.dp),
@@ -73,6 +78,7 @@ fun VaultScreen(
                     Text("${session.title} · ${session.status}", Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { renamingSession = session }) { Text("Rename") }
+                    TextButton(onClick = { confirmDeleteSession = session }) { Text("Delete session") }
                 }
             }
             items(state.vault.utterances.filter { it.sessionId == session.id }, key = { "turn-${it.id}" }) { utterance ->
@@ -83,6 +89,7 @@ fun VaultScreen(
                             Text(if (playingPath == path) "Stop original audio" else "Play original audio · ${utterance.endMs - utterance.startMs} ms")
                         }
                     }
+                    TextButton(onClick = { confirmDeleteUtterance = utterance }) { Text("Delete turn") }
                 }
             }
         }
@@ -209,5 +216,27 @@ fun VaultScreen(
                 TextButton(onClick = { onDeleteOpenLoop(loop.id); confirmDeleteLoop = null }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDeleteLoop = null }) { Text("Cancel") } })
+    }
+    confirmDeleteUtterance?.let { utterance ->
+        AlertDialog(onDismissRequest = { confirmDeleteUtterance = null }, title = { Text("Delete this turn?") },
+            text = {
+                Text(utterance.verbatimText.take(200) +
+                    if (utterance.audioPath != null) "\n\nThe recorded audio for this turn is deleted too." else "")
+            },
+            confirmButton = {
+                TextButton(onClick = { onDeleteUtterance(utterance.id); confirmDeleteUtterance = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteUtterance = null }) { Text("Cancel") } })
+    }
+    confirmDeleteSession?.let { session ->
+        AlertDialog(onDismissRequest = { confirmDeleteSession = null }, title = { Text("Delete session?") },
+            text = {
+                Text("“${session.title}” and every turn in it are deleted, including the recorded audio. " +
+                    "Distilled scenes are kept.")
+            },
+            confirmButton = {
+                TextButton(onClick = { onDeleteSession(session.id); confirmDeleteSession = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSession = null }) { Text("Cancel") } })
     }
 }

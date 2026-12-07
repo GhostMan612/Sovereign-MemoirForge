@@ -258,6 +258,27 @@ class MemoirDatabaseTest {
         assertArrayEquals(flipped, file.readBytes())
     }
 
+    @Test fun deleteUtteranceRemovesTheRowAndReturnsItsAudioPath() {
+        val id = session()
+        val withAudio = db.appendUtterance(id, "With audio.", audioPath = "memoir_vault/audio/session_1_1.m4a")
+        val typed = db.appendUtterance(id, "Typed only.")
+        assertEquals("memoir_vault/audio/session_1_1.m4a", db.deleteUtterance(withAudio))
+        assertNull(db.deleteUtterance(typed))
+        assertTrue(db.utterances().isEmpty())
+        assertTrue(db.searchUtterances("audio").isEmpty())
+        assertEquals(1, db.sessions().size)
+    }
+
+    @Test fun deleteSessionRemovesEveryTurnAndReturnsTheirAudioPaths() {
+        val id = session()
+        db.appendUtterance(id, "One.", audioPath = "memoir_vault/audio/a.m4a")
+        db.appendUtterance(id, "Two.", audioPath = "memoir_vault/audio/b.m4a")
+        db.appendUtterance(id, "Three.")
+        assertEquals(listOf("memoir_vault/audio/a.m4a", "memoir_vault/audio/b.m4a"), db.deleteSession(id))
+        assertTrue(db.sessions().isEmpty())
+        assertTrue(db.utterances().isEmpty())
+    }
+
     @Test fun ftsRebuildRepairsDesyncedIndex() {
         val id = turn()
         assertEquals(1, db.searchUtterances("clattered").size)
