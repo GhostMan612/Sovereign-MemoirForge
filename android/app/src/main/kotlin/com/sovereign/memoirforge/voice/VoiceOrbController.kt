@@ -50,6 +50,18 @@ private const val INTERRUPTED_CLIP_STATUS =
 internal fun sttTimeoutMs(clip: AudioClip): Long =
     ((clip.endMs - clip.startMs) + 30_000).coerceAtLeast(45_000)
 
+/** m-14: the TTS readback budget scales with the queued text instead of a
+ *  fixed 180 s. The engine speaks 240-char chunks at roughly 13 chars/s
+ *  (~18.5 s per chunk); each chunk gets a 20 s budget plus a 30 s margin
+ *  for init and inter-chunk gaps, floored at the old 180 s so short
+ *  readbacks never get less time than before. User Stop and audio-focus
+ *  loss still end a readback immediately; the timeout is only the backstop
+ *  for a wedged engine that never calls back. */
+internal fun ttsTimeoutMs(text: String): Long {
+    val chunks = echoChunks(text, EchoMode.RAW).size
+    return (chunks * 20_000L + 30_000L).coerceAtLeast(180_000L)
+}
+
 class VoiceOrbController(
     private val scope: CoroutineScope,
     private val recorder: VoiceRecorder,
@@ -337,7 +349,7 @@ class VoiceOrbController(
         val finished = CompletableDeferred<Unit>()
         tts.speak(reply) { if (generation == token) finished.complete(Unit) }
         if (_state.value.handsFree) onset.start { if (generation == token) bargeIn() }
-        withTimeout(180_000) { finished.await() }
+        withTimeout(ttsTimeoutMs(reply)) { finished.await() }
         onset.stop()
         checkCurrent(token)
         transition(OrbState.IDLE)

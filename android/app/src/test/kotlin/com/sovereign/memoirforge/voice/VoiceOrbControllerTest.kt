@@ -30,6 +30,7 @@ class VoiceOrbControllerTest {
         var monitorStops = 0
         var startsFail = false
         var answer: String? = "Which winter was that?"
+        var readbackText = "Readback RAW"
         var gate: CompletableDeferred<Unit>? = null
         var transcript: ((String) -> Unit)? = null
         var partial: ((String) -> Unit)? = null
@@ -111,7 +112,7 @@ class VoiceOrbControllerTest {
                     evaluating = false
                 }
             }
-            override suspend fun readback(mode: EchoMode) = "Readback $mode"
+            override suspend fun readback(mode: EchoMode) = readbackText
             override suspend fun distill() { events += "distill" }
         }
         val monitor = object : VoiceOnsetMonitor {
@@ -548,6 +549,29 @@ class VoiceOrbControllerTest {
         assertTrue(h.focus)
         h.controller.onStop()
         assertFalse(h.focus)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun ttsTimeoutScalesWithQueuedText() {
+        assertEquals(180_000, ttsTimeoutMs("Short reply."))
+        assertEquals(180_000, ttsTimeoutMs("x".repeat(240)))
+        assertEquals(230_000, ttsTimeoutMs("x".repeat(10 * 240)))
+        assertEquals(630_000, ttsTimeoutMs("x".repeat(30 * 240)))
+    }
+
+    @Test fun thirtyChunkReadbackFinishesWhenEachChunkIsSlow() = runTest {
+        val h = harness()
+        h.readbackText = "x".repeat(30 * 240)
+        h.controller.readback(EchoMode.RAW)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        // 30 chunks at ~20 s each: 600 s of slow speech, past the old 180 s wall.
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertNull(h.controller.state.value.error)
+        h.ttsDone()
+        runCurrent()
         assertEquals(OrbState.IDLE, h.controller.state.value.orb)
     }
 
