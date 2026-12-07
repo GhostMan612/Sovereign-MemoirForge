@@ -140,10 +140,10 @@ predecessor, PR #18).
   `docs/specs/gguf-shared-store-device-checks.md` (D1–D7) — not verified
   from this VM. PR #19 (`13e67e9`) made Qwen3.5-0.8B the catalog default.
   Root re-point PR #40 (`1e88c90`, Glenn's 21:42 CST call) was REVERTED
-  by [this PR] after Glenn reversed the call the same evening (22:13 CST,
-  keep Documents) — the canonical parent is Documents again, and installs
-  that adopted the root folder in the PR #40 window are migrated back by
-  the app (copy + SHA-256 verify + delete, D7).
+  by PR #41 (revert + reverse migration) after Glenn reversed the call
+  the same evening (22:13 CST, keep Documents) — the canonical parent is
+  Documents again, and installs that adopted the root folder in the PR #40
+  window are migrated back by the app (copy + SHA-256 verify + delete, D7).
   The shared cross-repo GGUF spec (`~/workspace/shared-gguf-store/SPEC.md`,
   outside this repo) now names the real publisher file
   `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf` (lines 27/41/43) — the lowercase name
