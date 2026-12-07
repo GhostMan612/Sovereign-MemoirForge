@@ -204,6 +204,20 @@ class MemoirStudioTest {
         assertEquals(SessionStatus.TRANSCRIBED, vault.memoir.sessions().single().status)
     }
 
+    @Test fun endSessionWithPendingClipIsBlockedAndSessionStaysActive() = runTest {
+        studio.initialize()
+        studio.newSession("Still here")
+        val id = studio.state.value.activeSessionId
+        studio.endSession(pendingClipPresent = true)
+        assertNotNull(studio.state.value.error)
+        assertTrue(studio.state.value.error!!.contains("recovered clip"))
+        assertEquals(id, studio.state.value.activeSessionId)
+        assertEquals(SessionStatus.RECORDING, vault.memoir.sessions().single().status)
+        studio.endSession()
+        assertNull(studio.state.value.activeSessionId)
+        assertEquals(SessionStatus.TRANSCRIBED, vault.memoir.sessions().single().status)
+    }
+
     @Test fun explicitSourceResolutionRemovesUnresolvedLoop() = runTest {
         studio.initialize()
         studio.submit("Back then we moved.")

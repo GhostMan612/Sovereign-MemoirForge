@@ -6,10 +6,17 @@ package com.sovereign.memoirforge.voice
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceOrbControllerTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    private fun clipFile(name: String): File =
+        File(temporary.root, name).also { it.parentFile!!.mkdirs(); it.writeText("test-container") }
     private class Harness(scope: CoroutineScope, clock: () -> Long) {
         val events = mutableListOf<String>()
         var permission = true
@@ -165,6 +172,63 @@ class VoiceOrbControllerTest {
         h.controller.distill()
         runCurrent()
         assertEquals(listOf(OrbAudioCue.SCENE_SAVED), cues)
+    }
+
+    // BR-10: ALL pending clips go into the queue; saving one promotes the next.
+    @Test fun restorePendingClipsQueuesAllAndSavingPromotesTheNext() = runTest {
+        val h = harness()
+        val first = AudioClip(1, "/private/memoir_vault/audio/session_1_100.m4a", 0, 1000)
+        val second = AudioClip(2, "/private/memoir_vault/audio/session_2_200.m4a", 0, 2000)
+        h.controller.restorePendingClips(listOf(first, second))
+        assertEquals(first, h.controller.state.value.pendingClip)
+        assertEquals(listOf(second), h.controller.state.value.pendingQueue)
+        h.controller.submitText("The porch was cold.")
+        runCurrent()
+        h.ttsDone()
+        runCurrent()
+        assertEquals(second, h.controller.state.value.pendingClip)
+        assertTrue(h.controller.state.value.pendingQueue.isEmpty())
+        assertEquals(first, h.saved.single().second)
+    }
+
+    @Test fun discardPendingClipDeletesItsFileAndPromotesTheNext() = runTest {
+        val h = harness()
+        val first = clipFile("session_1_100.m4a")
+        val second = clipFile("session_2_200.m4a")
+        h.controller.restorePendingClips(listOf(
+            AudioClip(1, first.canonicalPath, 0, 1000),
+            AudioClip(2, second.canonicalPath, 0, 2000)))
+        h.controller.discardPendingClip()
+        assertFalse(first.exists())
+        assertTrue(second.exists())
+        assertEquals(second.canonicalPath, h.controller.state.value.pendingClip!!.audioPath)
+        assertTrue(h.controller.state.value.pendingQueue.isEmpty())
+        h.controller.discardPendingClip()
+        assertFalse(second.exists())
+        assertNull(h.controller.state.value.pendingClip)
+    }
+
+    @Test fun damagedClipsAreSurfacedAndDeletable() = runTest {
+        val h = harness()
+        val file = clipFile("session_1_123.m4a")
+        h.controller.restoreDamagedClips(listOf(
+            DamagedClip(1, file.canonicalPath, "unreadable or zero-length recording")))
+        assertEquals(1, h.controller.state.value.damagedClips.size)
+        assertNull(h.controller.state.value.pendingClip)
+        h.controller.discardDamagedClip(file.canonicalPath)
+        assertFalse(file.exists())
+        assertTrue(h.controller.state.value.damagedClips.isEmpty())
+    }
+
+    // BR-20, re-decided by M-01 (main 16481cb): a lifecycle stop no longer
+    // discards the partial — it is kept as the pending clip. The old
+    // "discarded" assertion is replaced by main's lifecycle-keep tests
+    // below; a stop with no recording in progress still keeps the old text.
+    @Test fun onStopWithNoRecordingKeepsTheOldStoppedText() = runTest {
+        val h = harness()
+        h.controller.onStop()
+        assertEquals("Stopped. Completed clips and saved memories are kept.",
+            h.controller.state.value.status)
     }
 
     private fun TestScope.harness() = Harness(backgroundScope) { testScheduler.currentTime }
@@ -448,41 +512,6 @@ class VoiceOrbControllerTest {
         assertNotNull(h.controller.state.value.error)
     }
 
-    @Test fun sttTimeoutScalesWithClipDuration() {
-        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 1_000)))
-        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 15_000)))
-        assertEquals(60_000, sttTimeoutMs(AudioClip(1, "x", 0, 30_000)))
-        assertEquals(90_000, sttTimeoutMs(AudioClip(1, "x", 0, 60_000)))
-    }
-
-    @Test fun sixtySecondClipTranscribesWhenRecognitionCompletesAtFiftySeconds() = runTest {
-        val h = harness()
-        h.clipDurationMs = 60_000
-        transcribing(h)
-        advanceTimeBy(50_000)
-        runCurrent()
-        assertTrue(h.recognizing)
-        h.finalText()
-        runCurrent()
-        assertEquals(1, h.saved.size)
-        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
-        h.ttsDone()
-        runCurrent()
-        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
-    }
-
-    @Test fun stalledRecognizerStillTimesOutForALongClip() = runTest {
-        val h = harness()
-        h.clipDurationMs = 60_000
-        transcribing(h)
-        advanceTimeBy(90_001)
-        runCurrent()
-        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
-        assertFalse(h.recognizing)
-        assertNotNull(h.controller.state.value.pendingClip)
-        assertNotNull(h.controller.state.value.error)
-    }
-
     @Test fun noSpeechTimeoutAbortsThePartialRatherThanLoopingForever() = runTest {
         val h = harness()
         h.controller.start(true)
@@ -552,29 +581,6 @@ class VoiceOrbControllerTest {
         assertEquals(OrbState.IDLE, h.controller.state.value.orb)
     }
 
-    @Test fun ttsTimeoutScalesWithQueuedText() {
-        assertEquals(180_000, ttsTimeoutMs("Short reply."))
-        assertEquals(180_000, ttsTimeoutMs("x".repeat(240)))
-        assertEquals(230_000, ttsTimeoutMs("x".repeat(10 * 240)))
-        assertEquals(630_000, ttsTimeoutMs("x".repeat(30 * 240)))
-    }
-
-    @Test fun thirtyChunkReadbackFinishesWhenEachChunkIsSlow() = runTest {
-        val h = harness()
-        h.readbackText = "x".repeat(30 * 240)
-        h.controller.readback(EchoMode.RAW)
-        runCurrent()
-        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
-        // 30 chunks at ~20 s each: 600 s of slow speech, past the old 180 s wall.
-        advanceTimeBy(600_000)
-        runCurrent()
-        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
-        assertNull(h.controller.state.value.error)
-        h.ttsDone()
-        runCurrent()
-        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
-    }
-
     @Test fun distillRunsWithoutActivatingRecorderSttOrTts() = runTest {
         val h = harness()
         h.controller.distill()
@@ -602,6 +608,64 @@ class VoiceOrbControllerTest {
         h.gate!!.complete(Unit)
         runCurrent()
         assertFalse(h.evaluating || h.speaking)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun sttTimeoutScalesWithClipDuration() {
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 1_000)))
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 15_000)))
+        assertEquals(60_000, sttTimeoutMs(AudioClip(1, "x", 0, 30_000)))
+        assertEquals(90_000, sttTimeoutMs(AudioClip(1, "x", 0, 60_000)))
+    }
+
+    @Test fun sixtySecondClipTranscribesWhenRecognitionCompletesAtFiftySeconds() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(50_000)
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText()
+        runCurrent()
+        assertEquals(1, h.saved.size)
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun stalledRecognizerStillTimesOutForALongClip() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(90_001)
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recognizing)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun ttsTimeoutScalesWithQueuedText() {
+        assertEquals(180_000, ttsTimeoutMs("Short reply."))
+        assertEquals(180_000, ttsTimeoutMs("x".repeat(240)))
+        assertEquals(230_000, ttsTimeoutMs("x".repeat(10 * 240)))
+        assertEquals(630_000, ttsTimeoutMs("x".repeat(30 * 240)))
+    }
+
+    @Test fun thirtyChunkReadbackFinishesWhenEachChunkIsSlow() = runTest {
+        val h = harness()
+        h.readbackText = "x".repeat(30 * 240)
+        h.controller.readback(EchoMode.RAW)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        // 30 chunks at ~20 s each: 600 s of slow speech, past the old 180 s wall.
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertNull(h.controller.state.value.error)
+        h.ttsDone()
+        runCurrent()
         assertEquals(OrbState.IDLE, h.controller.state.value.orb)
     }
 }

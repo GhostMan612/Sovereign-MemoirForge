@@ -6,6 +6,18 @@ package com.sovereign.memoirforge.voice
 import android.media.MediaMetadataRetriever
 import java.io.File
 
+/** A clip whose header cannot be read (duration 0 / unreadable container). */
+data class DamagedClip(val sessionId: Long, val audioPath: String, val reason: String)
+
+/**
+ * One unlinked `.m4a` file found by the startup sweep: either a clip that
+ * can still be recovered, or a damaged one the user must decide about.
+ */
+sealed interface PendingClipResult {
+    data class Recoverable(val clip: AudioClip) : PendingClipResult
+    data class Damaged(val clip: DamagedClip) : PendingClipResult
+}
+
 object AudioVaultRecovery {
     fun findPending(
         filesDirectory: File,
@@ -13,24 +25,51 @@ object AudioVaultRecovery {
         linkedPaths: Set<String>,
         durationMs: (File) -> Long = ::androidDuration
     ): AudioClip? {
-        val directory = File(filesDirectory, "memoir_vault/audio")
-        return directory.listFiles().orEmpty().sortedBy { it.name }.firstNotNullOfOrNull { file ->
-            val match = Regex("""session_(\d+)_(\d+)\.m4a""").matchEntire(file.name) ?: return@firstNotNullOfOrNull null
-            if (!file.isFile || file.length() == 0L || file.canonicalFile.parentFile != directory.canonicalFile ||
-                match.groupValues[1].toLongOrNull() != sessionId || file.canonicalPath in linkedPaths)
-                return@firstNotNullOfOrNull null
-            val duration = runCatching { durationMs(file) }.getOrDefault(0)
-            if (duration > 0) AudioClip(sessionId, file.canonicalPath, 0, duration) else null
-        }
+        // The one-shot shape the startup path used to offer: the first
+        // recoverable clip for this session, oldest first. The queue
+        // (scanPending) is the replacement; this stays for callers that
+        // only ever wanted one clip.
+        return scanPending(filesDirectory, linkedPaths, durationMs)
+            .filterIsInstance<PendingClipResult.Recoverable>()
+            .firstOrNull { it.clip.sessionId == sessionId }?.clip
     }
 
-    private fun androidDuration(file: File): Long {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(file.absolutePath)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-        } finally {
-            runCatching { retriever.release() }
+    /**
+     * Startup orphan sweep (BR-10): every unlinked `.m4a` under
+     * `memoir_vault/audio`, across ALL sessions — not just the active
+     * one, and not just the first file. Sorted by filename (oldest
+     * first: `session_<id>_<timestamp>.m4a` sorts by session, then time).
+     *
+     * A file is Recoverable when its duration reads > 0. A non-empty file
+     * whose duration reads 0 (or cannot be read at all — exactly the state
+     * of a clip killed mid-write with a corrupt header) is Damaged, never
+     * silently skipped: the user sees "damaged clip — keep or delete?"
+     * instead of the file lingering on disk forever, invisible. Zero-length
+     * files are Damaged too ("empty file") — they are not completed clips,
+     * but they are not nothing either.
+     */
+    fun scanPending(
+        filesDirectory: File,
+        linkedPaths: Set<String>,
+        durationMs: (File) -> Long = ::androidDuration
+    ): List<PendingClipResult> {
+        val directory = File(filesDirectory, "memoir_vault/audio")
+        return directory.listFiles().orEmpty().sortedBy { it.name }.mapNotNull { file ->
+            val match = Regex("""session_(\d+)_(\d+)\.m4a""").matchEntire(file.name) ?: return@mapNotNull null
+            if (!file.isFile || file.canonicalFile.parentFile != directory.canonicalFile ||
+                file.canonicalPath in linkedPaths)
+                return@mapNotNull null
+            val sessionId = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            if (file.length() == 0L) {
+                return@mapNotNull PendingClipResult.Damaged(
+                    DamagedClip(sessionId, file.canonicalPath, "empty file"))
+            }
+            val duration = runCatching { durationMs(file) }.getOrDefault(0)
+            if (duration > 0) PendingClipResult.Recoverable(
+                AudioClip(sessionId, file.canonicalPath, 0, duration))
+            else PendingClipResult.Damaged(
+                DamagedClip(sessionId, file.canonicalPath,
+                    "unreadable or zero-length recording — likely killed mid-write"))
         }
     }
 
@@ -59,6 +98,16 @@ object AudioVaultRecovery {
                 runCatching { file.delete() }
                 if (!file.exists()) file else null
             } else null
+        }
+    }
+
+    private fun androidDuration(file: File): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+        } finally {
+            runCatching { retriever.release() }
         }
     }
 }

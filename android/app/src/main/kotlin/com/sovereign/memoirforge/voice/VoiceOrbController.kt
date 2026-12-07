@@ -33,6 +33,14 @@ data class VoiceOrbState(
     val recording: Boolean = false,
     val partialTranscript: String = "",
     val pendingClip: AudioClip? = null,
+    // BR-10: the recovered clips waiting behind the current one, oldest
+    // first. The orb still works one clip at a time (pendingClip), but
+    // nothing is dropped when several orphans surface at startup.
+    val pendingQueue: List<AudioClip> = emptyList(),
+    // BR-10: unlinked clips whose duration cannot be read — surfaced as
+    // damaged, never silently skipped. The user deletes them or keeps
+    // them; they are never offered as transcribable clips.
+    val damagedClips: List<DamagedClip> = emptyList(),
     val status: String = "Ready. Voice clips stay on this device.",
     val error: String? = null
 )
@@ -93,6 +101,70 @@ class VoiceOrbController(
             status = "Recovered an untranscribed clip. Retry offline speech or type its transcript.")
     }
 
+    /**
+     * BR-10: recover ALL pending clips into the queue, not one per launch.
+     * The first clip becomes the current pending clip; the rest wait in
+     * `pendingQueue` and are promoted as each one is saved or discarded.
+     */
+    fun restorePendingClips(clips: List<AudioClip>) {
+        check(_state.value.orb == OrbState.IDLE) { "Finish the active turn before recovering clips" }
+        if (clips.isEmpty()) return
+        val all = (_state.value.pendingClip?.let { listOf(it) }.orEmpty() +
+            _state.value.pendingQueue + clips).distinctBy { it.audioPath }
+        _state.value = _state.value.copy(pendingClip = all.firstOrNull(),
+            pendingQueue = all.drop(1),
+            status = if (all.size == 1) "Recovered an untranscribed clip. Retry offline speech or type its transcript."
+            else "Recovered ${all.size} untranscribed clips. Retry offline speech or type each transcript, oldest first.")
+    }
+
+    /** BR-10: surface damaged clips for a keep-or-delete decision. */
+    fun restoreDamagedClips(damaged: List<DamagedClip>) {
+        if (damaged.isEmpty()) return
+        val all = (_state.value.damagedClips + damaged).distinctBy { it.audioPath }
+        _state.value = _state.value.copy(damagedClips = all,
+            status = "Found ${all.size} damaged clip(s) that cannot be transcribed. Delete them or keep them in the vault.")
+    }
+
+    /**
+     * Discard the current pending clip — the file is deleted, so it cannot
+     * resurface on the next launch — and promote the next queued clip.
+     * This is the "delete" half of re-link-or-delete; the "re-link" half
+     * is saving its transcript (submit/retry), which links the clip into
+     * an utterance row.
+     */
+    fun discardPendingClip() {
+        val current = _state.value.pendingClip ?: return
+        runCatching { java.io.File(current.audioPath).delete() }
+        promoteNextPending("Discarded the untranscribed clip.")
+    }
+
+    /** Delete a damaged clip's file and drop it from the damaged list. */
+    fun discardDamagedClip(audioPath: String) {
+        runCatching { java.io.File(audioPath).delete() }
+        val remaining = _state.value.damagedClips.filterNot { it.audioPath == audioPath }
+        _state.value = _state.value.copy(damagedClips = remaining,
+            status = if (remaining.isEmpty()) "Damaged clip deleted." else _state.value.status)
+    }
+
+    private fun promoteNextPending(status: String) {
+        val queue = _state.value.pendingQueue
+        _state.value = _state.value.copy(pendingClip = queue.firstOrNull(),
+            pendingQueue = queue.drop(1), partialTranscript = "", status = status)
+    }
+
+    /**
+     * Clear the current pending clip after its transcript was saved,
+     * promoting the next queued clip. When the clip is not the current
+     * one any more (discarded mid-turn), nothing is promoted.
+     */
+    private fun consumePendingClip(clip: AudioClip?) {
+        if (clip == null || _state.value.pendingClip != clip) {
+            _state.value = _state.value.copy(partialTranscript = "")
+            return
+        }
+        promoteNextPending(_state.value.status)
+    }
+
     fun start(handsFree: Boolean = _state.value.handsFree) {
         if (_state.value.orb == OrbState.SPEAKING) {
             bargeIn()
@@ -142,9 +214,10 @@ class VoiceOrbController(
         launchOperation { token ->
             transition(OrbState.LISTENING)
             transition(OrbState.EVALUATING)
-            val reply = store.evaluate(text, _state.value.pendingClip)
+            val clip = _state.value.pendingClip
+            val reply = store.evaluate(text, clip)
             checkCurrent(token)
-            _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
+            consumePendingClip(clip)
             onSaved()
             respond(reply, token, spokenCue = false)
         }
@@ -225,6 +298,12 @@ class VoiceOrbController(
      * never delete up to a minute of dictated audio. finishInterrupted()
      * is null-safe when nothing is recording, so it is attempted
      * unconditionally rather than trusting the recording flag.
+     *
+     * BR-20 note (P9 rebase onto main 16481cb): the discard-on-background-
+     * stop notice P9 first wrote here is gone because the discard itself
+     * is gone — M-01, merged on main, decided the keep-vs-discard intent
+     * check in favour of keep for lifecycle stops. The user-stop delete
+     * path still reports itself in stopNow()'s status.
      */
     private fun interruptTurn() {
         generation++
@@ -331,7 +410,7 @@ class VoiceOrbController(
         transition(OrbState.EVALUATING)
         val reply = store.evaluate(text, clip)
         checkCurrent(token)
-        _state.value = _state.value.copy(pendingClip = null, partialTranscript = "")
+        consumePendingClip(clip)
         respond(reply, token, spokenCue)
     }
 
