@@ -72,7 +72,7 @@ class SharedGgufStoreDeviceTest {
         parent = File(context.cacheDir, "gguf-test-parent").also { it.mkdirs() }
         sharedFolder = File(parent, ".Sovereign_GGUFs").also { it.mkdirs() }
         legacyDir = File(context.cacheDir, "gguf-test-legacy").also { it.mkdirs() }
-        store = SharedGgufStore(context, legacyDir, DocumentFile.fromFile(sharedFolder))
+        store = SharedGgufStore(context, legacyDir, DocumentFile.fromFile(parent))
     }
 
     @After fun tearDown() {
@@ -156,30 +156,43 @@ class SharedGgufStoreDeviceTest {
         assertTrue(failure!!.message!!.contains("not set up"))
     }
 
-    @Test fun canonicalGrantLabelsTheStorageRoot() {
-        // The picked tree IS the folder in the root flow (setUp passes the
-        // shared folder itself as the tree): the label is the canonical
-        // path, and no legacy folder is known.
+    @Test fun canonicalParentGrantLabelsTheDocumentsFolder() {
+        // setUp passes the parent as the tree (the canonical flow): the
+        // folder inside it is adopted, and no legacy root folder is known.
         assertTrue(store.isCanonicalGrant())
-        assertFalse(store.isLegacyParentGrant())
-        assertEquals("/storage/emulated/0/.Sovereign_GGUFs", store.folderLabel())
+        assertFalse(store.isLegacyRootGrant())
+        assertEquals("gguf-test-parent/.Sovereign_GGUFs", store.folderLabel())
         assertNull(store.legacySharedFolder())
         assertNull(store.legacySharedFolderLabel())
         assertFalse(store.legacyMoveAvailable())
+        // With a parent actually named Documents, the label is the
+        // canonical path.
+        val docsParent = File(context.cacheDir, "Documents").also { it.mkdirs() }
+        File(docsParent, ".Sovereign_GGUFs").also { it.mkdirs() }
+        val docsStore = SharedGgufStore(context, legacyDir, DocumentFile.fromFile(docsParent))
+        try {
+            assertTrue(docsStore.isCanonicalGrant())
+            assertEquals("Documents/.Sovereign_GGUFs", docsStore.folderLabel())
+            assertEquals("Documents/.Sovereign_GGUFs", SharedGgufStore.CANONICAL_PATH)
+        } finally {
+            docsParent.deleteRecursively()
+        }
     }
 
-    @Test fun legacyDocumentsFolderIsDetectedAndMigrated() {
-        // Legacy setup: a "Documents" parent holding its own .Sovereign_GGUFs.
-        val legacyParent = File(context.cacheDir, "Documents").also { it.mkdirs() }
-        val legacyFolder = File(legacyParent, ".Sovereign_GGUFs").also { it.mkdirs() }
+    @Test fun legacyRootFolderIsDetectedAndMigrated() {
+        // Legacy setup: the root folder from the PR #40 window, holding a
+        // model. The canonical store is the Documents-flow store from setUp
+        // (parent grant); the root folder is supplied via the legacy seam.
+        val legacyFolder = File(context.cacheDir, ".Sovereign_GGUFs").also { it.mkdirs() }
         val bytes = tinyGguf("Legacy Tiny")
         File(legacyFolder, "legacy.gguf").writeBytes(bytes)
         val legacyStore = SharedGgufStore(context, legacyDir,
-            DocumentFile.fromFile(sharedFolder),
-            DocumentFile.fromFile(legacyParent))
+            DocumentFile.fromFile(parent),
+            DocumentFile.fromFile(legacyFolder))
         try {
             assertTrue(legacyStore.isCanonicalGrant())
-            assertEquals("Documents/.Sovereign_GGUFs", legacyStore.legacySharedFolderLabel())
+            assertFalse(legacyStore.isLegacyRootGrant())
+            assertEquals("/storage/emulated/0/.Sovereign_GGUFs", legacyStore.legacySharedFolderLabel())
             assertTrue(legacyStore.legacyMoveAvailable())
             val result = legacyStore.migrateLegacySharedFolder()
             assertEquals(listOf("legacy.gguf"), result.moved)
@@ -194,19 +207,18 @@ class SharedGgufStoreDeviceTest {
             assertNotNull(again)
             assertTrue(again!!.message!!.contains("No legacy shared folder"))
         } finally {
-            legacyParent.deleteRecursively()
+            legacyFolder.deleteRecursively()
         }
     }
 
     @Test fun legacyFolderWithSameNameDifferentBytesIsLeftInPlace() {
-        val legacyParent = File(context.cacheDir, "Documents").also { it.mkdirs() }
-        val legacyFolder = File(legacyParent, ".Sovereign_GGUFs").also { it.mkdirs() }
+        val legacyFolder = File(context.cacheDir, ".Sovereign_GGUFs").also { it.mkdirs() }
         File(legacyFolder, "clash.gguf").writeBytes(tinyGguf("Legacy Clash"))
-        // The root folder already holds a DIFFERENT file under the same name.
-        File(sharedFolder, "clash.gguf").writeBytes(tinyGguf("Root Clash"))
+        // The Documents folder already holds a DIFFERENT file under the same name.
+        File(sharedFolder, "clash.gguf").writeBytes(tinyGguf("Documents Clash"))
         val legacyStore = SharedGgufStore(context, legacyDir,
-            DocumentFile.fromFile(sharedFolder),
-            DocumentFile.fromFile(legacyParent))
+            DocumentFile.fromFile(parent),
+            DocumentFile.fromFile(legacyFolder))
         try {
             val result = legacyStore.migrateLegacySharedFolder()
             assertTrue(result.moved.isEmpty())
@@ -215,11 +227,11 @@ class SharedGgufStoreDeviceTest {
             // Neither copy was overwritten or deleted.
             assertTrue(File(legacyFolder, "clash.gguf").isFile)
             assertTrue(File(sharedFolder, "clash.gguf").isFile)
-            assertEquals("Root Clash", store.scan().models[0].displayName)
+            assertEquals("Documents Clash", store.scan().models[0].displayName)
             // The failed move does NOT record the migration done: it still prompts.
             assertNotNull(legacyStore.legacySharedFolder())
         } finally {
-            legacyParent.deleteRecursively()
+            legacyFolder.deleteRecursively()
         }
     }
 }

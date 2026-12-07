@@ -153,25 +153,33 @@ class MemoirStudio(
     // -- Shared GGUF store (SPEC.md §2, §9–§10) --------------------------------
 
     /**
-     * Adopt the user-picked SAF tree: persist the grant, adopt the folder,
-     * then scan. The pick must be the `.Sovereign_GGUFs` folder itself (the
-     * root flow — the user creates it at the top of internal storage first,
-     * Android 11+ will not grant the storage root) or a legacy parent
-     * holding it; a bare parent is refused before anything is persisted,
-     * so a second folder is never created.
+     * Adopt the user-picked SAF tree: persist the grant, create or adopt
+     * `.Sovereign_GGUFs` inside it, then scan. Never creates a second folder
+     * when another Sovereign app already made one there. A pick of the
+     * folder itself is the legacy root folder (PR #40 window) — it is
+     * stored so the app can migrate from it, never adopted as the live
+     * folder. Only an unresolvable pick is refused.
      */
     suspend fun adoptSharedFolder(treeUri: Uri) = operation(refreshVault = false) {
         val store = sharedModels ?: error("Shared model store is unavailable")
-        if (store.classifyPickedTree(treeUri) == SharedGgufStore.PickedTreeKind.UNSUPPORTED) {
-            error("Pick the .Sovereign_GGUFs folder itself — create it at the top of " +
-                "internal storage in your Files app first if it isn't there. Android " +
-                "won't let an app pick the storage root, so pick the folder, not the root.")
+        when (store.classifyPickedTree(treeUri)) {
+            SharedGgufStore.PickedTreeKind.UNSUPPORTED ->
+                error("That folder can't be used — pick Documents, or the .Sovereign_GGUFs folder itself.")
+            SharedGgufStore.PickedTreeKind.LEGACY_ROOT -> {
+                store.persistGrant(treeUri)
+                refreshSharedStoreLocked()
+                _state.value = _state.value.copy(reply = "That's the old shared folder " +
+                    "(/storage/emulated/0/.Sovereign_GGUFs). Pick Documents as the shared folder, " +
+                    "then move your models over — nothing is lost.")
+            }
+            SharedGgufStore.PickedTreeKind.CANONICAL_PARENT -> {
+                store.persistGrant(treeUri)
+                store.adoptOrCreateFolder() ?: error("Cannot create the shared model folder")
+                refreshSharedStoreLocked()
+                _state.value = _state.value.copy(reply = "Shared model folder ready: " +
+                    (store.folderLabel() ?: ".Sovereign_GGUFs"))
+            }
         }
-        store.persistGrant(treeUri)
-        store.adoptOrCreateFolder() ?: error("Cannot create the shared model folder")
-        refreshSharedStoreLocked()
-        _state.value = _state.value.copy(reply = "Shared model folder ready: " +
-            (store.folderLabel() ?: ".Sovereign_GGUFs"))
     }
 
     /** Re-scan the shared folder (header parse + index cross-check + suggestion). */
@@ -252,8 +260,9 @@ class MemoirStudio(
     }
 
     /**
-     * Move the legacy shared folder's models (`Documents/.Sovereign_GGUFs`)
-     * into the canonical root folder (copy + SHA-256 verify + delete, once).
+     * Move the legacy root shared folder's models
+     * (`/storage/emulated/0/.Sovereign_GGUFs`, PR #40 window) back into the
+     * canonical Documents folder (copy + SHA-256 verify + delete, once).
      * Files that could not be moved stay in the old folder and are named in
      * the reply — nothing is lost silently.
      */
@@ -264,14 +273,14 @@ class MemoirStudio(
         refreshSharedStoreLocked()
         _state.value = _state.value.copy(reply = when {
             result.failed.isEmpty() ->
-                "Moved ${result.moved.size} model(s) from Documents/.Sovereign_GGUFs " +
-                    "to the new shared folder. The old copies were deleted."
+                "Moved ${result.moved.size} model(s) from /storage/emulated/0/.Sovereign_GGUFs " +
+                    "to the shared folder. The old copies were deleted."
             result.moved.isEmpty() ->
                 "Could not move the old models (${result.failed.joinToString()}). " +
-                    "They are still in Documents/.Sovereign_GGUFs."
+                    "They are still in /storage/emulated/0/.Sovereign_GGUFs."
             else ->
                 "Moved ${result.moved.size} model(s); ${result.failed.size} could not be moved " +
-                    "(${result.failed.joinToString()}) and are still in Documents/.Sovereign_GGUFs."
+                    "(${result.failed.joinToString()}) and are still in /storage/emulated/0/.Sovereign_GGUFs."
         })
     }
 
@@ -311,6 +320,14 @@ class MemoirStudio(
                 legacyMoveAvailable = store.legacyMoveAvailable())
         }
         val folder = store.adoptOrCreateFolder()
+        if (folder == null) {
+            // The stored grant is the legacy root folder itself: no canonical
+            // folder is set up yet. The legacy card prompts the Documents pick.
+            return SharedStoreUiState(setup = false, grantLost = false,
+                migrationCandidates = store.legacyModels().map { it.name },
+                legacySharedFolderLabel = store.legacySharedFolderLabel(),
+                legacyMoveAvailable = false)
+        }
         val scan = runCatching { store.scan() }.getOrElse { error ->
             return SharedStoreUiState(setup = true, folderLabel = store.folderLabel().orEmpty(),
                 grantLost = false, lastScanError = error.message,

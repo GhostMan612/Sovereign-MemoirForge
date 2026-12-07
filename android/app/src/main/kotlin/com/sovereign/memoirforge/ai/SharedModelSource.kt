@@ -80,8 +80,8 @@ data class SharedStoreUiState(
     val grantLost: Boolean = false,
     val downloadProgress: Float? = null,
     val lastScanError: String? = null,
-    /** "Documents/.Sovereign_GGUFs" when a legacy shared folder is known, else null. */
+    /** "/storage/emulated/0/.Sovereign_GGUFs" when a legacy root shared folder is known, else null. */
     val legacySharedFolderLabel: String? = null,
-    /** True when the legacy folder can be moved now (canonical root folder is set up). */
+    /** True when the legacy folder can be moved now (canonical Documents folder is set up). */
     val legacyMoveAvailable: Boolean = false
 )
