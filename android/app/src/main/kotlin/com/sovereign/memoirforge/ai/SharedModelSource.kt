@@ -68,6 +68,13 @@ interface SharedModelSource {
     fun recordLoaded(sha256: String) = Unit
 }
 
+/** A delete prompt the settings screen shows (D13): blocked by live leases, or the only-copy confirmation. */
+data class SharedDeletePrompt(
+    val fileName: String,
+    val leasingPackages: List<String> = emptyList(),
+    val onlyCopy: Boolean = false
+)
+
 /** What the settings screen shows for the shared store. */
 data class SharedStoreUiState(
     val setup: Boolean = false,
@@ -83,5 +90,7 @@ data class SharedStoreUiState(
     /** "/storage/emulated/0/.Sovereign_GGUFs" when a legacy root shared folder is known, else null. */
     val legacySharedFolderLabel: String? = null,
     /** True when the legacy folder can be moved now (canonical Documents folder is set up). */
-    val legacyMoveAvailable: Boolean = false
+    val legacyMoveAvailable: Boolean = false,
+    /** A pending D13 delete prompt (blocked by a live lease, or only-copy confirmation), else null. */
+    val deletePrompt: SharedDeletePrompt? = null
 )

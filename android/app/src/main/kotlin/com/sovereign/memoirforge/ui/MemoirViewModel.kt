@@ -177,6 +177,12 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
     fun migrateAllLegacy() { run { migrateAllLegacy() } }
     fun migrateLegacySharedFolder() { run { migrateLegacySharedFolder() } }
+    /** The D9 picker input (canonical folder URI, else the Documents parent); null before the studio opens. */
+    fun sharedFolderInitialUri(): Uri? = studio?.sharedFolderInitialUri()
+    /** D13: delete a shared model — live lease blocks with a prompt, only-copy confirms, else deletes at once. */
+    fun requestDeleteSharedModel(fileName: String) { run { requestDeleteSharedModel(fileName) } }
+    fun confirmDeleteSharedModel() { run { confirmDeleteSharedModel() } }
+    fun dismissDeletePrompt() { run { dismissDeletePrompt() } }
     // P2 (R-04/R-06): the export is rendered and verified into an app-cache staging
     // file before the SAF stream is even opened, then stream-copied in bounded chunks
     // by ExportWriter (M-09: the SAF copy is an injectable seam, JVM-testable with

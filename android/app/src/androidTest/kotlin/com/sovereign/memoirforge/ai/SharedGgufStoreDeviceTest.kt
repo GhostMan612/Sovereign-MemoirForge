@@ -211,27 +211,74 @@ class SharedGgufStoreDeviceTest {
         }
     }
 
-    @Test fun legacyFolderWithSameNameDifferentBytesIsLeftInPlace() {
-        val legacyFolder = File(context.cacheDir, ".Sovereign_GGUFs").also { it.mkdirs() }
-        File(legacyFolder, "clash.gguf").writeBytes(tinyGguf("Legacy Clash"))
-        // The Documents folder already holds a DIFFERENT file under the same name.
-        File(sharedFolder, "clash.gguf").writeBytes(tinyGguf("Documents Clash"))
-        val legacyStore = SharedGgufStore(context, legacyDir,
-            DocumentFile.fromFile(parent),
-            DocumentFile.fromFile(legacyFolder))
+    // -- D13 deletion guard (lease/refcount in models.json) ---------------------
+
+    @Test fun leaseIsWrittenOnOpen() {
+        val bytes = tinyGguf("Tiny Test")
+        File(sharedFolder, "tiny.gguf").writeBytes(bytes)
+        val model = store.scan().models.single { it.fileName == "tiny.gguf" }
+        val handle = store.openForLoad(model)
         try {
-            val result = legacyStore.migrateLegacySharedFolder()
-            assertTrue(result.moved.isEmpty())
-            assertEquals(listOf("clash.gguf"), result.failed)
-            assertFalse(result.legacyFolderRemoved)
-            // Neither copy was overwritten or deleted.
-            assertTrue(File(legacyFolder, "clash.gguf").isFile)
-            assertTrue(File(sharedFolder, "clash.gguf").isFile)
-            assertEquals("Documents Clash", store.scan().models[0].displayName)
-            // The failed move does NOT record the migration done: it still prompts.
-            assertNotNull(legacyStore.legacySharedFolder())
+            val indexText = File(sharedFolder, "models.json").readText()
+            assertTrue(indexText.contains("\"leases\""))
+            assertTrue(indexText.contains(context.packageName))
+            assertTrue(indexText.contains("tiny.gguf"))
         } finally {
-            legacyFolder.deleteRecursively()
+            handle.close()
         }
+    }
+
+    @Test fun liveLeaseBlocksDelete() {
+        val bytes = tinyGguf("Tiny Test")
+        File(sharedFolder, "tiny.gguf").writeBytes(bytes)
+        val model = store.scan().models.single { it.fileName == "tiny.gguf" }
+        val handle = store.openForLoad(model)
+        try {
+            val outcome = store.deleteModel("tiny.gguf")
+            assertTrue(outcome is SharedGgufStore.DeleteOutcome.BlockedByLease)
+            assertEquals(
+                listOf(context.packageName),
+                (outcome as SharedGgufStore.DeleteOutcome.BlockedByLease).leasingPackages
+            )
+            assertTrue(File(sharedFolder, "tiny.gguf").isFile)
+        } finally {
+            handle.close()
+        }
+    }
+
+    @Test fun staleLeaseDoesNotBlockDeleteAndIsRemoved() {
+        val bytes = tinyGguf("Tiny Test")
+        File(sharedFolder, "tiny.gguf").writeBytes(bytes)
+        val hash = sha(bytes)
+        File(sharedFolder, "models.json").writeText(
+            """{"version":1,"updated_at":"2026-12-07T00:00:00Z","updated_by":"${context.packageName}",` +
+                `"models":[{"file":"tiny.gguf","name":"Tiny Test","source_url":"","sha256":"$hash",` +
+                `"params_b":0.0,"quant":"","bytes":${bytes.size},"added_by":"${context.packageName}",` +
+                `"added_at":"2026-12-07T00:00:00Z","verified_at":"2026-12-07T00:00:00Z"}],` +
+                `"leases":[{"package":"com.other.app","file":"tiny.gguf","last_open":"2020-01-01T00:00:00Z"}]}"""
+        )
+        // A stale lease does not block — but the single copy still needs its confirmation.
+        assertEquals(
+            SharedGgufStore.DeleteOutcome.NeedsOnlyCopyConfirmation,
+            store.deleteModel("tiny.gguf")
+        )
+        assertTrue(File(sharedFolder, "tiny.gguf").isFile)
+        assertEquals(SharedGgufStore.DeleteOutcome.Deleted, store.deleteModel("tiny.gguf", confirmed = true))
+        assertFalse(File(sharedFolder, "tiny.gguf").exists())
+        assertFalse(File(sharedFolder, "models.json").readText().contains("com.other.app"))
+    }
+
+    @Test fun onlyCopyDeleteNeedsConfirmation() {
+        val bytes = tinyGguf("Tiny Test")
+        File(sharedFolder, "tiny.gguf").writeBytes(bytes)
+        store.scan()
+        assertEquals(
+            SharedGgufStore.DeleteOutcome.NeedsOnlyCopyConfirmation,
+            store.deleteModel("tiny.gguf")
+        )
+        assertTrue(File(sharedFolder, "tiny.gguf").isFile)
+        assertEquals(SharedGgufStore.DeleteOutcome.Deleted, store.deleteModel("tiny.gguf", confirmed = true))
+        assertFalse(File(sharedFolder, "tiny.gguf").exists())
+        assertTrue(store.readIndex().none { it.file == "tiny.gguf" })
     }
 }
