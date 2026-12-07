@@ -44,6 +44,33 @@ object AudioVaultPolicy {
     fun requireStorage(freeBytes: Long) {
         check(freeBytes >= MIN_FREE_BYTES) { "At least 64 MiB of free private storage is required for recording." }
     }
+
+    /**
+     * m-08: the single confinement rule for vault audio clips. A vault clip
+     * is a real `.m4a` file whose canonical parent is exactly
+     * `filesDir/memoir_vault/audio/`. Everything that reads, plays, decodes,
+     * or deletes a clip by path goes through here, so a `..` traversal or a
+     * foreign absolute path can never reach a file outside the vault — the
+     * check is on the canonical path, after symlink/`..` resolution, not on
+     * the raw string.
+     */
+    fun vaultAudioDir(filesDirectory: File): File =
+        File(filesDirectory, "memoir_vault/audio").canonicalFile
+
+    fun isVaultClip(audioDirectory: File, path: String): Boolean = runCatching {
+        val file = File(path).canonicalFile
+        file.parentFile == audioDirectory.canonicalFile &&
+            file.extension == "m4a" && file.isFile
+    }.getOrDefault(false)
+
+    fun requireVaultClip(audioDirectory: File, path: String): File {
+        val file = File(path).canonicalFile
+        require(file.parentFile == audioDirectory.canonicalFile &&
+            file.extension == "m4a" && file.isFile) {
+            "This original audio clip is unavailable in the private vault."
+        }
+        return file
+    }
 }
 
 class AudioVaultRecorder(
