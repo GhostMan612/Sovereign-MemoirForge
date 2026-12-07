@@ -137,13 +137,20 @@ predecessor, PR #18).
   HuggingFace tree API + file resolve endpoint; Qwen ships SafeTensors
   only, so there is no publisher GGUF to pin). Qwen2.5-0.5B Instruct
   stays approved, not default. Device-only legs are specced in
-  `docs/specs/gguf-shared-store-device-checks.md` (D1–D7) — not verified
+  `docs/specs/gguf-shared-store-device-checks.md` (D1–D13) — not verified
   from this VM. PR #19 (`13e67e9`) made Qwen3.5-0.8B the catalog default.
   Root re-point PR #40 (`1e88c90`, Glenn's 21:42 CST call) was REVERTED
   by PR #41 (revert + reverse migration) after Glenn reversed the call
   the same evening (22:13 CST, keep Documents) — the canonical parent is
   Documents again, and installs that adopted the root folder in the PR #40
   window are migrated back by the app (copy + SHA-256 verify + delete, D7).
+  Hardened status quo (Glenn's decision 1, 7 Dec 2026) and deletion guard
+  (decision 3, lease/refcount in `models.json`, 30-day stale lease) are
+  built in the GGUF PR that follows this snapshot — D9 convergence hint,
+  D10 rename-resilient resolution by stored document ID, D11 grant
+  recovery on startup, D12 single-writer convention + rescan-rebuild, D13
+  lease guard with only-copy confirmation; device legs T1/T2/T7 are Moto G
+  work, specced in the device-checks doc.
   The shared cross-repo GGUF spec (`~/workspace/shared-gguf-store/SPEC.md`,
   outside this repo) now names the real publisher file
   `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf` (lines 27/41/43) — the lowercase name
@@ -265,10 +272,12 @@ Most complete `allowBackup` setup in the program:
 
 ## Specced for laptop / device (not built from this VM)
 
-- GGUF device checks D1–D7 (`docs/specs/gguf-shared-store-device-checks.md`):
+- GGUF device checks D1–D13 (`docs/specs/gguf-shared-store-device-checks.md`):
   grant persistence, real fd load + generation on Moto G, migration,
   real download, grant loss, suggester on Moto G, legacy root-folder
-  migration back to Documents.
+  migration back to Documents, convergence hint (T1), rename resilience
+  (T7), grant recovery after data-clear (T2), rescan-rebuild, deletion
+  guard (D13).
 - whisper.cpp JNI build (`docs/specs/whisper-cpp-laptop-build.md`):
   NDK 27.0.12077973, Q5_1 models, n_threads=2, abort_callback, SHA-256
   guard — plus the D8 decision above.

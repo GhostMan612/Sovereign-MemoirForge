@@ -2,7 +2,9 @@
 
 Status: SPEC for the legs CI cannot run. The JVM legs are covered by unit
 tests (`GgufHeaderTest`, `ModelsIndexTest`, `ModelSuggesterTest`,
-`SharedGgufDownloaderTest`, `GgufMigrationTest`, `LlamaCppSharedModelTest`)
+`SharedGgufDownloaderTest`, `GgufMigrationTest`, `LlamaCppSharedModelTest`,
+`SharedGgufStoreDocumentsTest`, `SharedGgufStoreHardenedTest`,
+`ModelsIndexLeaseTest`)
 and the on-device mechanics by instrumentation tests
 (`SharedGgufStoreDeviceTest`, `LlamaCppSharedModelDeviceTest` — run them with
 `./gradlew connectedDebugAndroidTest` from `android/` on a connected device
@@ -17,8 +19,10 @@ Folder card), `ui/MemoirViewModel.kt`, `MainActivity.kt` (SAF tree picker).
 ## D1. First-run setup + persistent grant (Moto G 2025)
 
 1. Fresh install (or Clear storage). Open Settings → Shared Model Folder.
-2. Tap "Set up shared model folder". Pick **Documents** in the system
-   folder picker.
+2. Tap "Set up shared model folder". The picker opens at **Documents**
+   (D9 convergence hint — `EXTRA_INITIAL_URI` points at
+   `Documents/.Sovereign_GGUFs` when it exists, at Documents otherwise).
+   Pick **Documents** in the system folder picker.
 3. Accept: a hidden `.Sovereign_GGUFs` folder appears under Documents
    (check with a file manager that shows hidden files, or `adb shell ls
    /sdcard/Documents/.Sovereign_GGUFs`).
@@ -107,6 +111,100 @@ nothing behind.
 
 Accept: grant loss is visible and re-prompts; no silent private download.
 
+## D9. Convergence hint — picker opens at the shared folder (Moto G 2025)
+
+Device leg T1 (global shared-path design §6): the `EXTRA_INITIAL_URI`
+construction (`primary:Documents/.Sovereign_GGUFs`) is assumed/untested
+— the JVM tests pin the string, the device proves the picker.
+
+1. With the folder already set up, tap "Change folder". Accept: the
+   picker opens at `Documents/.Sovereign_GGUFs` itself.
+2. Fresh install (no folder yet). Tap "Set up shared model folder".
+   Accept: the picker opens at Documents (the safe fallback — never an
+   error, never a dead end).
+3. Record the exact document-ID string the picker honoured (confirm or
+   correct `primary:Documents/.Sovereign_GGUFs`).
+
+Accept: picker opens at the folder when it exists, at Documents when it
+does not; the exact URI is recorded.
+
+## D10. Rename resilience — folder resolved by document ID (Moto G 2025)
+
+Device leg T7 (global shared-path design §6): the pre-hardening failure
+mode was a rename silently orphaning the models into a second empty
+folder.
+
+1. With the folder set up and a model inside, rename `.Sovereign_GGUFs`
+   via the Files app (e.g. to `.Sovereign_GGUFs-old`).
+2. Reopen MemoirForge → Settings. Accept: the model still lists (the
+   folder is resolved by stored document ID, not by name) and no second
+   `.Sovereign_GGUFs` folder is created.
+3. Rename it back. Accept: the model still lists; still one folder.
+
+Accept: rename does not orphan models and never creates a second folder.
+
+## D11. Grant recovery after data-clear (Moto G 2025)
+
+Device leg T2 (global shared-path design §6): whether the system-side
+persisted grant survives Clear data decides whether recovery works at all.
+
+1. With the folder set up, Settings → Apps → MemoirForge → Storage →
+   Clear data (NOT uninstall).
+2. Reopen MemoirForge → Settings. Accept EITHER: (a) the grant is
+   recovered silently — Settings shows `Documents/.Sovereign_GGUFs`
+   with its models, no re-pick asked; or (b) the grant is genuinely gone
+   and the card re-prompts with the same setup flow. Record which one
+   happened — it settles whether the system grant survives data-clear.
+3. If (a): confirm the recovered grant loads a model (D2 flow).
+
+Accept: recovery happens when the system grant survives; otherwise a
+clean re-prompt, never a silent private download.
+
+## D12. Index hardening — rescan rebuilds (Moto G 2025)
+
+1. With two models in the folder, delete one model's `models.json` entry
+   by hand (laptop: pull the file, remove the entry, push it back) — the
+   file itself stays.
+2. Settings → Rescan. Accept: the model lists again with its entry
+   rebuilt (a lost entry is metadata, never a lost model).
+3. Delete a model file from the folder (Files app), then Rescan. Accept:
+   its index entry is gone after the rescan (no stale entry for a
+   deleted file).
+
+Accept: rescan rebuilds the index from the folder; lost entries return,
+stale entries go.
+
+## D13. Deletion guard — leases in models.json (Moto G 2025)
+
+DECIDED 7 Dec 2026 (Glenn, decision 3): lease/refcount in `models.json`.
+One lease per (package, file), written/refreshed on model open only.
+A lease is stale after 30 days with no open (spec value — Glenn can
+change it). A live lease blocks silent deletion (prompt names the file
+and the leasing app); deleting the only copy of a catalog entry needs
+explicit confirmation naming the file. A missing or corrupt "leases"
+array means no guard (only-copy confirmation), never a load failure.
+The JVM tests pin the rules; the device tests cover the single-app
+flow; these legs prove it on a real grant.
+
+1. Load a model, then tap Delete on it in Settings. Accept: the delete
+   is blocked with a prompt naming the file and this app's package
+   (`com.sovereign.memoirforge`) — the file stays.
+2. Only-copy leg: a folder holding exactly one copy of one model, no
+   lease (fresh file, never loaded). Tap Delete. Accept: a confirmation
+   prompt naming the file appears; Cancel keeps the file, Delete
+   removes it and its index entry.
+3. Stale-lease leg (laptop): write a lease with `last_open` 40 days ago
+   into `models.json`, then tap Delete. Accept: the delete proceeds
+   (with the only-copy confirmation if it is the only copy) and the
+   stale lease entry is gone afterwards.
+4. Cross-app leg (optional, needs a second Sovereign app installed with
+   a live lease on the same model): tap Delete in MemoirForge. Accept:
+   blocked, naming the other app's package.
+
+Accept: live lease blocks with the leasing package named; only-copy
+confirms naming the file; stale leases never block and are removed on
+delete.
+
 ## D6. Suggester on the Moto G (4 GB)
 
 With the shared folder holding a Qwen3.5-0.8B file (placed by another
@@ -149,6 +247,20 @@ overwrite and never lose a model.
   was reverted. Installs that adopted the root folder in the PR #40 window
   are detected and migrated back by the app (copy + SHA-256 verify +
   delete, D7) — no model is lost and no second folder is ever created.
+- **Hardened status quo (7 Dec 2026, Glenn's decision 1)**: the global
+  shared path is the Documents folder with per-app SAF grants, hardened —
+  D9 convergence hint (`EXTRA_INITIAL_URI`), D10 rename-resilient
+  resolution by stored document ID, D11 grant-recovery on startup, D12
+  `models.json` single-writer convention + rescan-rebuild. Device legs
+  T1 (D9), T2 (D11), T7 (D10) are Moto G work, specced above.
+- **Deletion guard (7 Dec 2026, Glenn's decision 3)**: lease/refcount in
+  `models.json` (D13) — one lease per (package, file) written/refreshed
+  on model open only; a lease is stale after 30 days with no open (spec
+  value, Glenn can change it); a live lease blocks silent deletion with
+  a prompt naming the file and the leasing app; deleting the only copy
+  of a catalog entry needs explicit confirmation naming the file; a
+  missing or corrupt "leases" array means no guard (only-copy
+  confirmation), never a load failure.
 - **Catalog model**: the default catalog model is **Qwen3.5-0.8B**, pinned
   to the bartowski build (`bartowski/Qwen_Qwen3.5-0.8B-GGUF`,
   `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf`, 579,615,840 bytes, SHA-256

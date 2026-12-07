@@ -33,6 +33,9 @@ fun PersonaSettingsScreen(
     onRescanSharedFolder: () -> Unit = {},
     onLoadSharedModel: (ScannedModel) -> Unit = {},
     onDownloadSharedModel: () -> Unit = {},
+    onDeleteSharedModel: (String) -> Unit = {},
+    onConfirmDeleteSharedModel: () -> Unit = {},
+    onDismissDeletePrompt: () -> Unit = {},
     onMigrateLegacyModel: (String) -> Unit = {},
     onMigrateAllLegacy: () -> Unit = {},
     onMigrateLegacySharedFolder: () -> Unit = {}
@@ -126,12 +129,14 @@ fun PersonaSettingsScreen(
                     Text("SHARED MODEL FOLDER", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary)
                     if (!shared.setup) {
-                        Text("Your Sovereign apps share one model folder so you download each model once. " +
-                            "Pick Documents (recommended) and a hidden .Sovereign_GGUFs folder is created inside it.",
+                        Text("Your Sovereign apps share one model folder — Documents/.Sovereign_GGUFs — " +
+                            "so you download each model once. In the picker, pick Documents and the app " +
+                            "will create or adopt the hidden .Sovereign_GGUFs folder inside it.",
                             style = MaterialTheme.typography.bodySmall)
                         if (shared.grantLost) {
-                            Text("The shared folder permission was lost. Pick the folder again — " +
-                                "nothing is downloaded privately as a fallback.",
+                            Text("The shared folder permission was lost. Pick Documents again — " +
+                                "the shared folder is Documents/.Sovereign_GGUFs — nothing is " +
+                                "downloaded privately as a fallback.",
                                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = onSetupSharedFolder,
@@ -159,6 +164,10 @@ fun PersonaSettingsScreen(
                                         enabled = !state.loading && state.orb == OrbState.IDLE) {
                                         Text("Load")
                                     }
+                                }
+                                OutlinedButton(onClick = { onDeleteSharedModel(scanned.fileName) },
+                                    enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                    Text("Delete")
                                 }
                             }
                         }
@@ -223,6 +232,44 @@ fun PersonaSettingsScreen(
                         }
                     }
                 }
+            }
+        }
+        // D13 delete prompt: a live lease blocks the delete (names the file
+        // and the leasing app); the only copy of a model needs explicit
+        // confirmation naming the file.
+        item {
+            val prompt = state.sharedStore.deletePrompt
+            if (prompt != null) {
+                AlertDialog(
+                    onDismissRequest = onDismissDeletePrompt,
+                    title = {
+                        Text(if (prompt.onlyCopy) "Delete ${prompt.fileName}?"
+                        else "Can't delete ${prompt.fileName}")
+                    },
+                    text = {
+                        Text(if (prompt.onlyCopy) {
+                            "${prompt.fileName} is the only copy of this model in the shared folder. " +
+                                "Deleting it removes the model from every Sovereign app — " +
+                                "you would have to download it again."
+                        } else {
+                            "${prompt.fileName} is in use by " +
+                                prompt.leasingPackages.joinToString(", ") +
+                                ". Delete is blocked while another Sovereign app holds a lease on it."
+                        })
+                    },
+                    confirmButton = {
+                        if (prompt.onlyCopy) {
+                            Button(onClick = onConfirmDeleteSharedModel) { Text("Delete") }
+                        } else {
+                            TextButton(onClick = onDismissDeletePrompt) { Text("OK") }
+                        }
+                    },
+                    dismissButton = {
+                        if (prompt.onlyCopy) {
+                            TextButton(onClick = onDismissDeletePrompt) { Text("Cancel") }
+                        }
+                    }
+                )
             }
         }
         PersonaFile.entries.forEach { kind ->

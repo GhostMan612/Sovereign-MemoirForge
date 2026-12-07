@@ -16,6 +16,7 @@ import com.sovereign.memoirforge.ai.ModelSuggester
 import com.sovereign.memoirforge.ai.ScannedModel
 import com.sovereign.memoirforge.ai.SharedGgufDownloader
 import com.sovereign.memoirforge.ai.SharedGgufStore
+import com.sovereign.memoirforge.ai.SharedDeletePrompt
 import com.sovereign.memoirforge.ai.SharedStoreUiState
 import com.sovereign.memoirforge.ai.SuggestionResult
 import com.sovereign.memoirforge.ai.sha256Stream
@@ -182,9 +183,68 @@ class MemoirStudio(
         }
     }
 
-    /** Re-scan the shared folder (header parse + index cross-check + suggestion). */
+    /** The picker input for the shared-folder setup flow (D9): the canonical folder URI when the folder exists, else the Documents parent URI. Null when the store is unavailable. */
+    fun sharedFolderInitialUri(): Uri? = sharedModels?.initialPickerUri()
+
+    /** Re-scan the shared folder (D12: rebuild the index from the folder scan + suggestion). */
     suspend fun rescanSharedStore() = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        if (store.hasGrant()) store.rebuildIndex()
         refreshSharedStoreLocked()
+    }
+
+    /**
+     * Delete a shared model (D13). A live lease blocks the delete with a
+     * prompt naming the file and the leasing app; the only copy of a catalog
+     * entry prompts for explicit confirmation; otherwise the file is deleted
+     * at once. The prompt lives in [StudioState.sharedStore] until confirmed
+     * or dismissed.
+     */
+    suspend fun requestDeleteSharedModel(fileName: String) = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        when (val outcome = store.deleteModel(fileName)) {
+            SharedGgufStore.DeleteOutcome.Deleted -> {
+                refreshSharedStoreLocked()
+                _state.value = _state.value.copy(
+                    sharedStore = _state.value.sharedStore.copy(deletePrompt = null),
+                    reply = "Deleted $fileName from the shared folder.")
+            }
+            is SharedGgufStore.DeleteOutcome.BlockedByLease -> {
+                _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
+                    deletePrompt = SharedDeletePrompt(fileName, outcome.leasingPackages, onlyCopy = false)))
+            }
+            SharedGgufStore.DeleteOutcome.NeedsOnlyCopyConfirmation -> {
+                _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
+                    deletePrompt = SharedDeletePrompt(fileName, emptyList(), onlyCopy = true)))
+            }
+        }
+    }
+
+    /** Confirm the pending only-copy delete (the prompt stays up if a lease has appeared since). */
+    suspend fun confirmDeleteSharedModel() = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        val prompt = _state.value.sharedStore.deletePrompt ?: error("No delete to confirm")
+        when (val outcome = store.deleteModel(prompt.fileName, confirmed = true)) {
+            SharedGgufStore.DeleteOutcome.Deleted -> {
+                refreshSharedStoreLocked()
+                _state.value = _state.value.copy(
+                    sharedStore = _state.value.sharedStore.copy(deletePrompt = null),
+                    reply = "Deleted ${prompt.fileName} from the shared folder.")
+            }
+            is SharedGgufStore.DeleteOutcome.BlockedByLease -> {
+                _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
+                    deletePrompt = prompt.copy(leasingPackages = outcome.leasingPackages, onlyCopy = false)))
+            }
+            SharedGgufStore.DeleteOutcome.NeedsOnlyCopyConfirmation -> {
+                // Still needs confirmation (a lease appeared and was released
+                // between prompts, or the file changed): keep the prompt up.
+            }
+        }
+    }
+
+    /** Dismiss the pending delete prompt without deleting anything. */
+    suspend fun dismissDeletePrompt() = operation(refreshVault = false) {
+        _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(deletePrompt = null))
     }
 
     /** Load a scanned shared model via its fd path (user tap — explicit confirmation). */
@@ -314,10 +374,16 @@ class MemoirStudio(
 
     private fun buildSharedStoreUi(store: SharedGgufStore): SharedStoreUiState {
         if (!store.hasGrant()) {
+            // D11: the stored URI may be gone (app data cleared) while the
+            // system grant survives — recover it instead of re-prompting.
+            store.tryRecoverGrant()
+        }
+        if (!store.hasGrant()) {
             return SharedStoreUiState(setup = false, grantLost = store.grantLost(),
                 migrationCandidates = store.legacyModels().map { it.name },
                 legacySharedFolderLabel = store.legacySharedFolderLabel(),
-                legacyMoveAvailable = store.legacyMoveAvailable())
+                legacyMoveAvailable = store.legacyMoveAvailable(),
+                deletePrompt = _state.value.sharedStore.deletePrompt)
         }
         val folder = store.adoptOrCreateFolder()
         if (folder == null) {
@@ -326,14 +392,16 @@ class MemoirStudio(
             return SharedStoreUiState(setup = false, grantLost = false,
                 migrationCandidates = store.legacyModels().map { it.name },
                 legacySharedFolderLabel = store.legacySharedFolderLabel(),
-                legacyMoveAvailable = false)
+                legacyMoveAvailable = false,
+                deletePrompt = _state.value.sharedStore.deletePrompt)
         }
         val scan = runCatching { store.scan() }.getOrElse { error ->
             return SharedStoreUiState(setup = true, folderLabel = store.folderLabel().orEmpty(),
                 grantLost = false, lastScanError = error.message,
                 migrationCandidates = store.legacyModels().map { it.name },
                 legacySharedFolderLabel = store.legacySharedFolderLabel(),
-                legacyMoveAvailable = store.legacyMoveAvailable())
+                legacyMoveAvailable = store.legacyMoveAvailable(),
+                deletePrompt = _state.value.sharedStore.deletePrompt)
         }
         val capabilities = conditions.capabilities()
         val catalogCandidates = ModelCatalog.approved.map { ScannedModel.fromCatalog(it) }
@@ -367,7 +435,8 @@ class MemoirStudio(
             migrationCandidates = candidates.map { it.file.name },
             grantLost = false,
             legacySharedFolderLabel = store.legacySharedFolderLabel(),
-            legacyMoveAvailable = store.legacyMoveAvailable()
+            legacyMoveAvailable = store.legacyMoveAvailable(),
+            deletePrompt = _state.value.sharedStore.deletePrompt
         )
     }
 
