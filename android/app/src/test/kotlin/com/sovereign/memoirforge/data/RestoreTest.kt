@@ -102,6 +102,9 @@ class RestoreTest {
 
     private fun liveBytes(): ByteArray = vault.file.readBytes()
 
+    private fun sidecarBytes(suffix: String): ByteArray? =
+        File(vault.file.path + suffix).takeIf { it.exists() }?.readBytes()
+
     private fun assertLiveReads(vararg texts: String) {
         MemoirDatabase(JdbcSqlConnection(vault.file), schema).use { db ->
             assertEquals(texts.toList(), db.utterances().map { it.verbatimText })
@@ -131,6 +134,38 @@ class RestoreTest {
         assertTrue(failure!!.message!!.contains("newer than this app"))
         assertFalse(hooks.quiesced)
         assertArrayEquals(before, liveBytes())
+        assertLiveReads("Acrid oil in the garage.")
+    }
+
+    // P11 / BR-16 (F8): the future-version refusal's no-write guarantee,
+    // pinned for the WAL sidecars as well as the main file. The vault is
+    // deliberately NOT closed here, so the WAL is uncheckpointed — the
+    // exact case the audit could not settle from code. A refusal through
+    // the restore path must not touch memoir.db, memoir.db-wal, or
+    // memoir.db-shm: nothing opens the live database before checkSchema
+    // throws, and this test fails if that ever changes.
+    //
+    // The bytes are captured AFTER building the archive, not before:
+    // building it (exportTo) legitimately opens new connections to the
+    // live database, and opening a WAL connection updates the -shm
+    // read marks — so a capture taken before the export would differ
+    // from the post-export state even though the restore touched
+    // nothing. The pin is about the restore attempt only.
+    @Test fun futureSchemaRefusalLeavesWalSidecarsUntouched() = runTest {
+        populate("Acrid oil in the garage.")
+        val archive = withManifest { it.copy(dbSchemaVersion = 999) }
+        val before = liveBytes()
+        val walBefore = sidecarBytes("-wal")
+        val shmBefore = sidecarBytes("-shm")
+        assertNotNull("expected an uncheckpointed WAL beside the live vault", walBefore)
+        val hooks = TestHooks()
+        val failure = runCatching { manager.restore(ByteArrayInputStream(archive), hooks) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure!!.message!!.contains("newer than this app"))
+        assertFalse(hooks.quiesced)
+        assertArrayEquals(before, liveBytes())
+        assertArrayEquals(walBefore, sidecarBytes("-wal"))
+        assertArrayEquals(shmBefore, sidecarBytes("-shm"))
         assertLiveReads("Acrid oil in the garage.")
     }
 
