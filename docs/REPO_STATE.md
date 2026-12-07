@@ -126,7 +126,10 @@ predecessor, PR #18).
   laptop-build spec is merged (`docs/specs/whisper-cpp-laptop-build.md`,
   PR #7); the whisper-vs-platform decision (Multimedia D8) is Glenn's.
 - **Shared GGUF store landed** (PR #17, `48d0018`): one shared folder
-  `.Sovereign_GGUFs` inside a user-picked parent via SAF, `*.gguf` files
+  `.Sovereign_GGUFs` at the top of internal storage
+  (`/storage/emulated/0/.Sovereign_GGUFs`, re-pointed from Documents by
+  Glenn's global call, 6 Dec 2026), picked itself via SAF (the picker
+  cannot grant the storage root), `*.gguf` files
   plus a `models.json` index, SHA-256 verification before first load,
   fd-path load into llama.cpp, one-time migration of legacy private-dir
   models, best-fit suggester (Moto G 4 GB tier, never a 3B+ suggestion
@@ -137,7 +140,7 @@ predecessor, PR #18).
   HuggingFace tree API + file resolve endpoint; Qwen ships SafeTensors
   only, so there is no publisher GGUF to pin). Qwen2.5-0.5B Instruct
   stays approved, not default. Device-only legs are specced in
-  `docs/specs/gguf-shared-store-device-checks.md` (D1–D6) — not verified
+  `docs/specs/gguf-shared-store-device-checks.md` (D1–D7) — not verified
   from this VM. PR #19 (`13e67e9`) made Qwen3.5-0.8B the catalog default.
   The shared cross-repo GGUF spec (`~/workspace/shared-gguf-store/SPEC.md`,
   outside this repo) now names the real publisher file
@@ -260,9 +263,10 @@ Most complete `allowBackup` setup in the program:
 
 ## Specced for laptop / device (not built from this VM)
 
-- GGUF device checks D1–D6 (`docs/specs/gguf-shared-store-device-checks.md`):
+- GGUF device checks D1–D7 (`docs/specs/gguf-shared-store-device-checks.md`):
   grant persistence, real fd load + generation on Moto G, migration,
-  real download, grant loss, suggester on Moto G.
+  real download, grant loss, suggester on Moto G, legacy Documents-folder
+  migration to the root folder.
 - whisper.cpp JNI build (`docs/specs/whisper-cpp-laptop-build.md`):
   NDK 27.0.12077973, Q5_1 models, n_threads=2, abort_callback, SHA-256
   guard — plus the D8 decision above.

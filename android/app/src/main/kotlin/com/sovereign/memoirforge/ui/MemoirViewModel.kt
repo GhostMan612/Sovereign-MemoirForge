@@ -176,6 +176,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun downloadSharedModel() { run { downloadSharedModel() } }
     fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
     fun migrateAllLegacy() { run { migrateAllLegacy() } }
+    fun migrateLegacySharedFolder() { run { migrateLegacySharedFolder() } }
     // P2 (R-04/R-06): the export is rendered and verified into an app-cache staging
     // file before the SAF stream is even opened, then stream-copied in bounded chunks
     // by ExportWriter (M-09: the SAF copy is an injectable seam, JVM-testable with

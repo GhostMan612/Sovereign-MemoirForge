@@ -34,7 +34,8 @@ fun PersonaSettingsScreen(
     onLoadSharedModel: (ScannedModel) -> Unit = {},
     onDownloadSharedModel: () -> Unit = {},
     onMigrateLegacyModel: (String) -> Unit = {},
-    onMigrateAllLegacy: () -> Unit = {}
+    onMigrateAllLegacy: () -> Unit = {},
+    onMigrateLegacySharedFolder: () -> Unit = {}
 ) {
     LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_settings), contentScale = ContentScale.Crop),
         contentPadding = PaddingValues(20.dp),
@@ -116,17 +117,20 @@ fun PersonaSettingsScreen(
         }
         item {
             // Shared GGUF store (SPEC.md §10): one hidden .Sovereign_GGUFs folder
-            // picked once via SAF, shared by every Sovereign GGUF app. Models are
-            // SHA-256 verified before load and loaded via file descriptor — no
-            // copy is ever made into private storage for loading.
+            // at the top of internal storage, picked once via SAF, shared by every
+            // Sovereign GGUF app. Models are SHA-256 verified before load and loaded
+            // via file descriptor — no copy is ever made into private storage for loading.
             val shared = state.sharedStore
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("SHARED MODEL FOLDER", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary)
                     if (!shared.setup) {
-                        Text("Your Sovereign apps share one model folder so you download each model once. " +
-                            "Pick Documents (recommended) and a hidden .Sovereign_GGUFs folder is created inside it.",
+                        Text("Your Sovereign apps share one model folder so you download each model once: " +
+                            "/storage/emulated/0/.Sovereign_GGUFs at the top of internal storage. " +
+                            "In your Files app, create a folder named .Sovereign_GGUFs at the top of " +
+                            "internal storage (not inside Documents), then pick that folder here. " +
+                            "Android won't let an app pick the storage root itself — pick the folder, not the root.",
                             style = MaterialTheme.typography.bodySmall)
                         if (shared.grantLost) {
                             Text("The shared folder permission was lost. Pick the folder again — " +
@@ -202,6 +206,27 @@ fun PersonaSettingsScreen(
                         if (shared.migrationCandidates.size > 1) {
                             OutlinedButton(onClick = onMigrateAllLegacy,
                                 enabled = !state.loading && state.orb == OrbState.IDLE) { Text("Move all") }
+                        }
+                    }
+                    if (shared.legacySharedFolderLabel != null) {
+                        Text("Your models are still in the old shared folder " +
+                            "(${shared.legacySharedFolderLabel}). The shared folder moved to " +
+                            "/storage/emulated/0/.Sovereign_GGUFs — move them there so every " +
+                            "Sovereign app sees the same models.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (shared.legacyMoveAvailable) {
+                            Button(onClick = onMigrateLegacySharedFolder,
+                                enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                Text("Move models to the new shared folder")
+                            }
+                            Text("Copy + SHA-256 verify + delete, once — the old folder is removed when empty.",
+                                style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("First pick the new folder: create .Sovereign_GGUFs at the top of " +
+                                "internal storage in your Files app, then tap \"Change folder\" and pick " +
+                                "that folder. Android won't let an app pick the storage root itself — " +
+                                "pick the folder, not the root.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
