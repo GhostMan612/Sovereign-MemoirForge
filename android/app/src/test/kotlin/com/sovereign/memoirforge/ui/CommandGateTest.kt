@@ -5,7 +5,7 @@ package com.sovereign.memoirforge.ui
 
 import com.sovereign.memoirforge.voice.OrbState
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -59,10 +59,19 @@ class CommandGateTest {
     }
 
     @Test fun burstOfBusyCommandsStillYieldsAtLeastOneHint() = runTest {
-        // The loop's flow shape: buffer-1, tryEmit, no collector yet.
+        // The loop's flow shape: buffer-1, tryEmit. A replay-0 SharedFlow
+        // drops tryEmit while nobody is collecting, so the collector — the
+        // UI in production — must be attached before the burst; calling
+        // first() on the bare flow would hang instead of proving anything
+        // about the gate (runTest then times out with
+        // UncompletedCoroutinesError).
         val hints = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        val received = mutableListOf<String>()
+        backgroundScope.launch { hints.collect { received += it } }
+        runCurrent()
         repeat(5) { CommandGate.onBusy(OrbState.SPEAKING)?.let { hints.tryEmit(it) } }
-        assertEquals("Voice Orb is busy — tap Stop to interrupt", hints.first())
+        runCurrent()
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", received.first())
     }
 
     @Test fun deleteWhileOrbBusySurfacesTheHintInsteadOfDroppingSilently() = runTest {
@@ -70,6 +79,9 @@ class CommandGateTest {
         // delete issued while the orb is busy: the command does not run, and
         // the hint reaches the flow.
         val hints = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        val received = mutableListOf<String>()
+        backgroundScope.launch { hints.collect { received += it } }
+        runCurrent()
         var ran = false
         val orb = OrbState.SPEAKING
         if (CommandGate.shouldRun(orb)) {
@@ -77,7 +89,8 @@ class CommandGateTest {
         } else {
             CommandGate.onBusy(orb)?.let { hints.tryEmit(it) }
         }
+        runCurrent()
         assertFalse(ran)
-        assertEquals("Voice Orb is busy — tap Stop to interrupt", hints.first())
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", received.first())
     }
 }
