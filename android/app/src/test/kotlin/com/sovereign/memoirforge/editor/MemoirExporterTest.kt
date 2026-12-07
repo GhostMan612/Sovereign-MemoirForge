@@ -224,6 +224,50 @@ class MemoirExporterTest {
         assertTrue(markdown.contains("- Which winter was it? (Priority 2 · recall)"))
     }
 
+    // BR-17: a single-chapter export states its scope in the file; a full
+    // export carries no scope segment at all.
+    @Test fun partialExportStatesItsScopeAndFullExportCarriesNone() {
+        val source = source("John Doe met Mary in the garage.")
+        val firstChapter = vault.memoir.createChapter("Early years", "1990s", "A beginning.")
+        val secondChapter = vault.memoir.createChapter("Later years", "2000s", "A departure.")
+        vault.memoir.createScene("Garage morning", "John Doe opened the garage.", listOf(source),
+            firstChapter, 1990, 1991)
+        vault.memoir.createScene("Leaving town", "Mary watched John Doe leave.", listOf(source),
+            secondChapter, 2003, 2003)
+
+        val partial = MemoirExporter.export(
+            vault.memoir.snapshot(),
+            MemoirExportRequest("Our Story", chapterId = secondChapter, includeMetadata = true),
+            exportedAt = 0L
+        )
+        assertTrue(partial.contains("Scope: chapter \"Later years\" only (1 of 2 chapters)"))
+        assertTrue(partial.endsWith("Scope: chapter \"Later years\" only (1 of 2 chapters)*\n"))
+
+        val full = MemoirExporter.export(
+            vault.memoir.snapshot(),
+            MemoirExportRequest("Our Story", includeMetadata = true),
+            exportedAt = 0L
+        )
+        assertFalse(full.contains("Scope:"))
+    }
+
+    @Test fun scopeLineUsesThePseudonymNeverTheRealChapterTitle() {
+        vault.memoir.upsertEntity(EntityType.PERSON, "John Doe", "JD")
+        val source = source("John Doe met Mary in the garage.")
+        val chapter = vault.memoir.createChapter("John Doe years", "1990s", "A beginning.")
+        vault.memoir.createScene("Garage morning", "John Doe opened the garage.", listOf(source),
+            chapter, 1990, 1991)
+
+        val markdown = MemoirExporter.export(
+            vault.memoir.snapshot(),
+            MemoirExportRequest("Our Story", chapterId = chapter,
+                usePseudonyms = true, includeMetadata = true),
+            exportedAt = 0L
+        )
+        assertTrue(markdown.contains("Scope: chapter \"JD years\" only (1 of 1 chapters)"))
+        assertFalse(markdown.contains("John Doe years"))
+    }
+
     private fun source(text: String, confidence: Confidence = Confidence.VERIFIED): Long {
         val session = vault.memoir.createSession("Source", GrillingPreset.PORCH)
         return vault.memoir.appendUtterance(session, text, confidence = confidence)

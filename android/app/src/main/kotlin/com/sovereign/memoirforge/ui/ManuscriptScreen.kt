@@ -312,6 +312,10 @@ fun ManuscriptScreen(
                             }
                             ExportToggle("Use pseudonyms", usePseudonyms) { usePseudonyms = it }
                             ExportToggle("Include verbatim appendix", includeAppendix) { includeAppendix = it }
+                            // BR-06: the toggle's consequence, in plain words — the
+                            // appendix default itself stays off (Glenn's call).
+                            Text("Without the appendix, the original dictated wording is not included in the export.",
+                                style = MaterialTheme.typography.bodySmall)
                             ExportToggle("Include metadata footer", includeMetadata) { includeMetadata = it }
                             ExportToggle("Include open questions appendix", includeOpenLoops) { includeOpenLoops = it }
                             Button(
@@ -324,6 +328,13 @@ fun ManuscriptScreen(
                             Text(if (usePseudonyms) "Real names will be replaced in titles, scenes, and the optional appendix." +
                                 " Longest names are replaced first."
                                 else "The export will use the real names stored in the private vault.",
+                                style = MaterialTheme.typography.bodySmall)
+                            // BR-19: the loss contract, on the card itself — a
+                            // Markdown file is not a backup, and uninstalling
+                            // deletes the vault with no cloud copy to fall back on.
+                            Text("This Markdown file is not a backup: it holds no audio, no cast or mention data, " +
+                                "and no open questions unless their appendices are on. Uninstalling MemoirForge " +
+                                "permanently deletes your private vault — there is no cloud backup.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
                     }
