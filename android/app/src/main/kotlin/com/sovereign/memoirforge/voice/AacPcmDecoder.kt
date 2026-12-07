@@ -15,9 +15,10 @@ import kotlinx.coroutines.ensureActive
 /**
  * Decodes a vault clip to 16 kHz mono PCM16. The decoder is the seam the STT
  * engine (and its tests) program against: a fake can stand in for
- * [AacPcmDecoder] without touching MediaCodec.
+ * [AacPcmDecoder] without touching MediaCodec. A fun interface so tests can
+ * supply a fake decoder as a lambda.
  */
-interface AudioClipDecoder {
+fun interface AudioClipDecoder {
     suspend fun decode(filesDirectory: File, path: String, output: OutputStream)
 }
 
