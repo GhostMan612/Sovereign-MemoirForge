@@ -125,6 +125,44 @@ class AudioVaultRecorderTest {
         recorder.abort()
     }
 
+    @Test fun finishInterruptedKeepsAUsablePartialClip() {
+        val backend = Backend()
+        val recorder = recorder(backend)
+        recorder.start(7)
+        elapsed = 1_800_000_000L
+        val clip = recorder.finishInterrupted()
+        assertNotNull(clip)
+        assertEquals(1800L, clip!!.endMs)
+        assertEquals(1, backend.releases)
+        assertTrue(File(clip.audioPath).exists())
+        recorder.abort()
+        assertTrue(File(clip.audioPath).exists())
+    }
+
+    @Test fun finishInterruptedWithNoActiveRecordingReturnsNull() {
+        assertNull(recorder(Backend()).finishInterrupted())
+    }
+
+    @Test fun finishInterruptedDeletesAnEmptyPartial() {
+        val backend = Backend().apply { writeBytes = false }
+        val recorder = recorder(backend)
+        recorder.start(1)
+        elapsed = 1_000_000_000L
+        assertNull(recorder.finishInterrupted())
+        assertEquals(1, backend.releases)
+        assertFalse(AudioVaultPolicy.clipFile(temporary.root, 1, 123456789).exists())
+    }
+
+    @Test fun finishInterruptedDeletesWhenStopFails() {
+        val backend = Backend().apply { failStop = true }
+        val recorder = recorder(backend)
+        recorder.start(1)
+        elapsed = 1_000_000_000L
+        assertNull(recorder.finishInterrupted())
+        assertEquals(1, backend.releases)
+        assertFalse(AudioVaultPolicy.clipFile(temporary.root, 1, 123456789).exists())
+    }
+
     @Test fun finishWithoutStartIsRejectedAndRepeatedAbortIsSafe() {
         val recorder = recorder(Backend())
         assertThrows(IllegalStateException::class.java) { recorder.finish() }

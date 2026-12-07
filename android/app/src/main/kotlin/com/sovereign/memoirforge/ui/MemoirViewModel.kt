@@ -86,6 +86,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
             voiceAvailable = input.available
             val output = AndroidVoiceTtsEngine(application)
             tts = output
+            val callState = AndroidVoiceCallState(application)
             val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
                 output, StudioVoiceTurnStore(opened),
                 permissionGranted = {
@@ -93,15 +94,22 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                         PackageManager.PERMISSION_GRANTED
                 },
                 stopPlayback = playback::stop,
-                onset = AndroidVoiceOnsetMonitor(application, viewModelScope))
+                onset = AndroidVoiceOnsetMonitor(application, viewModelScope),
+                callActive = callState::invoke)
             controller = voiceController
             output.onError = voiceController::fail
             opened.state.value.activeSessionId?.let { session ->
+                val linked = opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet()
                 val recovered = withContext(Dispatchers.IO) {
-                    AudioVaultRecovery.findPending(application.filesDir, session,
-                        opened.state.value.vault.utterances.mapNotNull { it.audioPath }.toSet())
+                    AudioVaultRecovery.findPending(application.filesDir, session, linked)
                 }
                 recovered?.let(voiceController::restorePendingClip)
+                // M-01 orphan sweep: unfinalised .m4a files a dead process
+                // left behind can never be re-linked (duration reads as 0);
+                // remove them best-effort so they do not accumulate forever.
+                withContext(Dispatchers.IO) {
+                    AudioVaultRecovery.sweepOrphans(application.filesDir, linked)
+                }
             }
             if (foreground) voiceController.onForeground()
             scope.launch { voiceController.state.collect { _voice.value = it } }

@@ -18,14 +18,19 @@ class VoiceOrbControllerTest {
         var speaking = false
         var evaluating = false
         var focus = false
+        var callActive = false
         var recorderStarts = 0
         var recorderAborts = 0
+        var finishInterruptedCalls = 0
+        var clipFileExists = false
+        var clipDurationMs = 1000L
         var sttStops = 0
         var ttsStops = 0
         var playbackStops = 0
         var monitorStops = 0
         var startsFail = false
         var answer: String? = "Which winter was that?"
+        var readbackText = "Readback RAW"
         var gate: CompletableDeferred<Unit>? = null
         var transcript: ((String) -> Unit)? = null
         var partial: ((String) -> Unit)? = null
@@ -39,15 +44,28 @@ class VoiceOrbControllerTest {
                 if (startsFail) error("low storage")
                 recording = true
                 recorderStarts++
+                clipFileExists = true
                 events += "recorder.start"
             }
             override fun finish(): AudioClip {
                 check(recording)
                 recording = false
                 events += "recorder.finish"
-                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, clipDurationMs)
             }
-            override fun abort() { recording = false; recorderAborts++; events += "recorder.abort" }
+            override fun abort() {
+                recording = false
+                recorderAborts++
+                clipFileExists = false
+                events += "recorder.abort"
+            }
+            override fun finishInterrupted(): AudioClip? {
+                finishInterruptedCalls++
+                if (!recording) return null
+                recording = false
+                events += "recorder.finishInterrupted"
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, clipDurationMs)
+            }
             override fun amplitude() = 0
         }
         val stt = object : VoiceSttEngine {
@@ -94,7 +112,7 @@ class VoiceOrbControllerTest {
                     evaluating = false
                 }
             }
-            override suspend fun readback(mode: EchoMode) = "Readback $mode"
+            override suspend fun readback(mode: EchoMode) = readbackText
             override suspend fun distill() { events += "distill" }
         }
         val monitor = object : VoiceOnsetMonitor {
@@ -102,7 +120,7 @@ class VoiceOrbControllerTest {
             override fun stop() { monitorStops++; voiceOnset = null }
         }
         val controller = VoiceOrbController(scope, recorder, stt, tts, store, { permission },
-            { playbackStops++ }, monitor, clock).also { it.onForeground() }
+            { playbackStops++ }, monitor, { callActive }, clock).also { it.onForeground() }
 
         fun finalText(text: String = "The porch was cold.") { transcript!!.invoke(text) }
         fun ttsDone() { speaking = false; focus = false; finished!!.invoke() }
@@ -248,7 +266,12 @@ class VoiceOrbControllerTest {
         assertFalse(h.recognizing)
         assertFalse(h.speaking)
         assertFalse(h.focus)
-        assertTrue(h.recorderAborts > 0 && h.sttStops > 0 && h.ttsStops > 0 && h.playbackStops > 0 && h.monitorStops > 0)
+        assertTrue(h.sttStops > 0 && h.ttsStops > 0 && h.playbackStops > 0 && h.monitorStops > 0)
+        // M-01: no recording was active, so there is no partial clip to
+        // abort — the lifecycle stop attempts the keep (finishInterrupted)
+        // and deletes nothing.
+        assertEquals(0, h.recorderAborts)
+        assertEquals(1, h.finishInterruptedCalls)
         assertFalse(h.controller.state.value.handsFree)
     }
 
@@ -256,10 +279,74 @@ class VoiceOrbControllerTest {
         val h = harness()
         h.controller.start()
         runCurrent()
-        h.controller.onStop()
+        // M-01: user stop is stopNow(), not the lifecycle onStop() — the
+        // delete-on-user-stop behaviour stays pinned exactly as before.
+        h.controller.stopNow()
         runCurrent()
         assertFalse(h.recording)
         assertTrue(h.saved.isEmpty())
+        assertNull(h.controller.state.value.pendingClip)
+        assertTrue(h.recorderAborts > 0)
+        assertFalse(h.clipFileExists)
+        assertEquals("Stopped — partial clip deleted. Completed clips and saved memories are kept.",
+            h.controller.state.value.status)
+    }
+
+    @Test fun lifecycleStopKeepsThePartialClipInsteadOfDeletingIt() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        h.controller.onStop()
+        runCurrent()
+        assertFalse(h.recording)
+        assertEquals(1, h.finishInterruptedCalls)
+        assertEquals(0, h.recorderAborts)
+        assertTrue(h.clipFileExists)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals("Recording interrupted — clip kept, retry transcription or type it.",
+            h.controller.state.value.status)
+        assertTrue(h.saved.isEmpty())
+    }
+
+    @Test fun callAnsweredMidRecordingKeepsThePartialClipWithoutTranscribing() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        h.callActive = true
+        advanceTimeBy(100)
+        runCurrent()
+        assertFalse(h.recording)
+        assertFalse(h.recognizing)
+        assertTrue(h.clipFileExists)
+        assertEquals(0, h.recorderAborts)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals("Recording interrupted — clip kept, retry transcription or type it.",
+            h.controller.state.value.status)
+        assertNull(h.controller.state.value.error)
+        assertTrue(h.saved.isEmpty())
+    }
+
+    @Test fun interruptedClipCanBeRetriedAndSaved() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        h.controller.onStop()
+        runCurrent()
+        val kept = h.controller.state.value.pendingClip
+        assertNotNull(kept)
+        // Returning to the foreground (onStart) re-arms the controller.
+        h.controller.onForeground()
+        h.controller.retryTranscription()
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText("Recovered words.")
+        runCurrent()
+        assertEquals(kept, h.saved.single().second)
+        assertEquals("Recovered words.", h.saved.single().first)
         assertNull(h.controller.state.value.pendingClip)
     }
 
@@ -361,6 +448,41 @@ class VoiceOrbControllerTest {
         assertNotNull(h.controller.state.value.error)
     }
 
+    @Test fun sttTimeoutScalesWithClipDuration() {
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 1_000)))
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 15_000)))
+        assertEquals(60_000, sttTimeoutMs(AudioClip(1, "x", 0, 30_000)))
+        assertEquals(90_000, sttTimeoutMs(AudioClip(1, "x", 0, 60_000)))
+    }
+
+    @Test fun sixtySecondClipTranscribesWhenRecognitionCompletesAtFiftySeconds() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(50_000)
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText()
+        runCurrent()
+        assertEquals(1, h.saved.size)
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun stalledRecognizerStillTimesOutForALongClip() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(90_001)
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recognizing)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertNotNull(h.controller.state.value.error)
+    }
+
     @Test fun noSpeechTimeoutAbortsThePartialRatherThanLoopingForever() = runTest {
         val h = harness()
         h.controller.start(true)
@@ -427,6 +549,29 @@ class VoiceOrbControllerTest {
         assertTrue(h.focus)
         h.controller.onStop()
         assertFalse(h.focus)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun ttsTimeoutScalesWithQueuedText() {
+        assertEquals(180_000, ttsTimeoutMs("Short reply."))
+        assertEquals(180_000, ttsTimeoutMs("x".repeat(240)))
+        assertEquals(230_000, ttsTimeoutMs("x".repeat(10 * 240)))
+        assertEquals(630_000, ttsTimeoutMs("x".repeat(30 * 240)))
+    }
+
+    @Test fun thirtyChunkReadbackFinishesWhenEachChunkIsSlow() = runTest {
+        val h = harness()
+        h.readbackText = "x".repeat(30 * 240)
+        h.controller.readback(EchoMode.RAW)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        // 30 chunks at ~20 s each: 600 s of slow speech, past the old 180 s wall.
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertNull(h.controller.state.value.error)
+        h.ttsDone()
+        runCurrent()
         assertEquals(OrbState.IDLE, h.controller.state.value.orb)
     }
 
