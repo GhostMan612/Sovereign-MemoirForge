@@ -215,7 +215,8 @@ class MainActivity : ComponentActivity() {
                                 onLoadSharedModel = model::loadSharedModel,
                                 onDownloadSharedModel = model::downloadSharedModel,
                                 onMigrateLegacyModel = model::migrateLegacyModel,
-                                onMigrateAllLegacy = model::migrateAllLegacy)
+                                onMigrateAllLegacy = model::migrateAllLegacy,
+                                onMigrateLegacySharedFolder = model::migrateLegacySharedFolder)
                         }
                         }
                     }

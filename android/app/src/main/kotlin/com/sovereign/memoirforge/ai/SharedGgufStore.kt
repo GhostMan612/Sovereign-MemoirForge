@@ -17,12 +17,22 @@ import java.time.Instant
 /**
  * The shared GGUF model store (spec ~/workspace/shared-gguf-store/SPEC.md).
  *
- * One hidden folder `.Sovereign_GGUFs` inside a user-picked parent (canonical
- * parent Documents), reached only through SAF (D3) — no MANAGE_EXTERNAL_STORAGE,
- * no Android/data sharing. The folder holds `*.gguf` files plus a `models.json`
- * index (D7, advisory only). The folder is untrusted input (D4): SHA-256 is
- * verified before the first load of any file the index does not already mark
+ * One hidden folder `.Sovereign_GGUFs` at the top of internal storage —
+ * canonical path `/storage/emulated/0/.Sovereign_GGUFs` (Glenn's call,
+ * 6 Dec 2026; Documents is out) — reached only through SAF (D3): no
+ * MANAGE_EXTERNAL_STORAGE, no Android/data sharing. Android 11+ forbids
+ * the SAF picker from granting the storage root itself, so the user
+ * creates the folder in their file manager and picks THAT folder in the
+ * picker; the stored grant points at the folder itself, never at a
+ * parent. The folder holds `*.gguf` files plus a `models.json` index (D7,
+ * advisory only). The folder is untrusted input (D4): SHA-256 is verified
+ * before the first load of any file the index does not already mark
  * verified, and the loader never falls back to loading a failed file.
+ *
+ * Legacy installs granted a parent (Documents) with the folder inside it;
+ * see [legacySharedFolder] and [migrateLegacySharedFolder] — the old
+ * folder is detected, its models are copied + verified into the root
+ * folder, and the old grant is released. Never a second folder.
  *
  * Loading is via file descriptor (D5): [openForLoad] opens the SAF document
  * with `ContentResolver.openFileDescriptor` and hands the engine
@@ -37,16 +47,19 @@ import java.time.Instant
 class SharedGgufStore(
     context: Context,
     private val legacyDir: File,
-    private val testFolder: DocumentFile? = null
+    /** The picked SAF tree in tests (the folder itself in the root flow, a parent in the legacy flow). */
+    private val testTree: DocumentFile? = null,
+    /** The legacy parent tree in tests (e.g. Documents) holding a `.Sovereign_GGUFs` child. */
+    private val legacyTestTree: DocumentFile? = null
 ) : SharedModelSource {
 
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** True when the persisted SAF grant is still held (or a test folder is set). */
+    /** True when the persisted SAF grant is still held (or a test tree is set). */
     fun hasGrant(): Boolean {
-        if (testFolder != null) return true
+        if (testTree != null) return true
         val uri = storedTreeUri() ?: return false
         return resolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
@@ -56,19 +69,56 @@ class SharedGgufStore(
     /** True when a grant was stored before but is no longer held (revoked/cleared). */
     fun grantLost(): Boolean = storedTreeUri() != null && !hasGrant()
 
-    /** "Documents/.Sovereign_GGUFs", or null when no folder is set up. */
+    /** The canonical path, or "Documents/.Sovereign_GGUFs" for a legacy grant. Null when no folder is set up. */
     fun folderLabel(): String? {
-        val folder = resolveFolder() ?: return null
+        if (resolveFolder() == null) return null
+        if (isCanonicalGrant()) return CANONICAL_PATH
         val parent = treeRoot()?.name ?: return FOLDER_NAME
         return "$parent/$FOLDER_NAME"
     }
 
+    /** True when the stored grant points at the `.Sovereign_GGUFs` folder itself (the root flow). */
+    fun isCanonicalGrant(): Boolean = treeRoot()?.name == FOLDER_NAME
+
+    /** True when the stored grant points at a parent holding a `.Sovereign_GGUFs` child (the pre-root flow). */
+    fun isLegacyParentGrant(): Boolean {
+        val root = treeRoot() ?: return false
+        if (root.name == FOLDER_NAME) return false
+        return root.findFile(FOLDER_NAME)?.exists() == true
+    }
+
+    /** What a user-picked SAF tree is: the folder itself, a legacy parent holding it, or neither. */
+    enum class PickedTreeKind { CANONICAL_FOLDER, LEGACY_PARENT, UNSUPPORTED }
+
     /**
-     * Persist the user's SAF tree grant and adopt (or create) `.Sovereign_GGUFs`
-     * inside it. If the folder already exists there (created by another
-     * Sovereign app), it is adopted — never a second one (D2).
+     * Classify a picked tree before it is persisted: only the folder itself
+     * ([PickedTreeKind.CANONICAL_FOLDER]) or a legacy parent holding it
+     * ([PickedTreeKind.LEGACY_PARENT]) may be stored. Anything else (a bare
+     * parent with no folder under it — Documents on a fresh install, the
+     * storage root if the picker ever allowed it) is refused by the caller
+     * so a second `.Sovereign_GGUFs` is never created.
+     */
+    fun classifyPickedTree(treeUri: Uri): PickedTreeKind {
+        val root = runCatching { DocumentFile.fromTreeUri(appContext, treeUri) }.getOrNull()
+            ?: return PickedTreeKind.UNSUPPORTED
+        return classifyPickedTreeByName(root.name, root.findFile(FOLDER_NAME)?.exists() == true)
+    }
+
+    /**
+     * Persist the user's SAF tree grant — the `.Sovereign_GGUFs` folder
+     * itself in the root flow, or a legacy parent holding it. The caller
+     * classifies the pick first; this only stores it.
      */
     fun persistGrant(treeUri: Uri) {
+        // Stash the outgoing grant when it is a legacy parent grant with a
+        // shared folder under it: the migration needs that grant after the
+        // new one is stored. The stash is written once and cleared when the
+        // migration completes.
+        if (isLegacyParentGrant() && prefs.getString(KEY_LEGACY_TREE_URI, null) == null) {
+            storedTreeUri()?.let { old ->
+                prefs.edit().putString(KEY_LEGACY_TREE_URI, old.toString()).apply()
+            }
+        }
         resolver.takePersistableUriPermission(
             treeUri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -90,10 +140,114 @@ class SharedGgufStore(
         prefs.edit().remove(KEY_TREE_URI).apply()
     }
 
-    /** The shared folder, creating it when absent; null when no grant is held. */
+    /**
+     * The shared folder, creating it when absent; null when no grant is held.
+     * When the grant points at the folder itself (the root flow) the grant
+     * IS the folder. When it points at a legacy parent, the child is
+     * adopted — or created, for installs whose folder was deleted out from
+     * under them — until the legacy migration moves it to the root folder.
+     */
     fun adoptOrCreateFolder(): DocumentFile? {
         val root = treeRoot() ?: return null
+        if (root.name == FOLDER_NAME) return root.takeIf { it.exists() }
         return root.findFile(FOLDER_NAME) ?: root.createDirectory(FOLDER_NAME)
+    }
+
+    /**
+     * The legacy shared folder (`Documents/.Sovereign_GGUFs`) when one is
+     * known: either the current grant is itself a legacy parent grant, or
+     * an earlier parent grant was stashed by [persistGrant] when the user
+     * re-picked the root folder. Null once the migration is recorded done.
+     */
+    fun legacySharedFolder(): DocumentFile? {
+        if (prefs.getBoolean(KEY_LEGACY_MIGRATED, false)) return null
+        legacyTestTree?.findFile(FOLDER_NAME)?.takeIf { it.exists() }?.let { return it }
+        storedLegacyTreeUri()?.let { uri ->
+            val root = runCatching { DocumentFile.fromTreeUri(appContext, uri) }.getOrNull()
+            root?.findFile(FOLDER_NAME)?.takeIf { it.exists() }?.let { return it }
+        }
+        val root = treeRoot() ?: return null
+        if (root.name == FOLDER_NAME) return null
+        return root.findFile(FOLDER_NAME)?.takeIf { it.exists() }
+    }
+
+    /** "Documents/.Sovereign_GGUFs" (or "<parent>/.Sovereign_GGUFs") when a legacy folder is known, else null. */
+    fun legacySharedFolderLabel(): String? {
+        if (legacySharedFolder() == null) return null
+        val parent = legacyTreeRoot()?.name ?: "Documents"
+        return "$parent/$FOLDER_NAME"
+    }
+
+    /** True when a legacy folder is known AND the canonical root folder is set up, so the Move button can run. */
+    fun legacyMoveAvailable(): Boolean = legacySharedFolder() != null && isCanonicalGrant()
+
+    /** Result of [migrateLegacySharedFolder]: moved and failed filenames; whether the legacy folder itself was removed. */
+    data class LegacyFolderMigration(
+        val moved: List<String>,
+        val failed: List<String>,
+        val legacyFolderRemoved: Boolean
+    )
+
+    /**
+     * Move the legacy shared folder's models into the canonical root folder:
+     * copy each `*.gguf` + verify the copy's SHA-256 against the original,
+     * delete the legacy file only on a verified copy. `models.json` is NOT
+     * copied — the index is advisory and [scan] rebuilds it from the moved
+     * files. A same-name file already in the root folder is kept when its
+     * hash matches (the legacy copy is deleted as a duplicate); when the
+     * hashes differ the file is left in place and reported failed, never
+     * overwritten. On a fully clean move the legacy folder is removed when
+     * empty and the legacy grant is released, so the move never re-prompts.
+     */
+    fun migrateLegacySharedFolder(): LegacyFolderMigration {
+        val legacy = legacySharedFolder() ?: error("No legacy shared folder to move")
+        val target = resolveFolder() ?: error("Shared model folder is not set up")
+        check(legacy.uri != target.uri) { "The legacy folder is already the shared folder" }
+        val moved = ArrayList<String>()
+        val failed = ArrayList<String>()
+        legacy.listFiles()
+            .filter { it.isFile && it.name.orEmpty().endsWith(".gguf", ignoreCase = true) }
+            .sortedBy { it.name.orEmpty() }
+            .forEach { doc ->
+                val name = doc.name ?: return@forEach
+                runCatching {
+                    val expected = hashDocument(doc)
+                    val existing = target.findFile(name)
+                    if (existing != null) {
+                        if (hashDocument(existing) == expected) {
+                            doc.delete()
+                            moved += name
+                        } else {
+                            failed += name
+                        }
+                        return@forEach
+                    }
+                    val created = target.createFile("application/octet-stream", name)
+                        ?: error("Cannot create the shared model file: $name")
+                    try {
+                        resolver.openOutputStream(created.uri)?.use { out ->
+                            resolver.openInputStream(doc.uri)?.use { input ->
+                                input.copyTo(out, 64 * 1024)
+                            } ?: error("Cannot read the legacy model: $name")
+                        } ?: error("Cannot write the shared model file: $name")
+                        val actual = hashDocument(created)
+                        check(actual == expected) { "Model failed verification: $name" }
+                    } catch (failure: Exception) {
+                        runCatching { created.delete() }
+                        throw failure
+                    }
+                    doc.delete()
+                    moved += name
+                }.onFailure { failed += name }
+            }
+        runCatching { scan() }
+        val removed = legacy.listFiles().isEmpty() &&
+            runCatching { legacy.delete() }.getOrDefault(false)
+        if (failed.isEmpty()) {
+            releaseLegacyGrant()
+            prefs.edit().putBoolean(KEY_LEGACY_MIGRATED, true).apply()
+        }
+        return LegacyFolderMigration(moved, failed, removed)
     }
 
     /** Read the index; a missing or malformed index reads as empty (advisory). */
@@ -378,16 +532,40 @@ class SharedGgufStore(
     private fun storedTreeUri(): Uri? =
         prefs.getString(KEY_TREE_URI, null)?.let { Uri.parse(it) }
 
+    private fun storedLegacyTreeUri(): Uri? =
+        prefs.getString(KEY_LEGACY_TREE_URI, null)?.let { Uri.parse(it) }
+
+    /** The legacy parent tree: the test seam, the stashed grant, or the current grant when it is itself a legacy parent. */
+    private fun legacyTreeRoot(): DocumentFile? {
+        legacyTestTree?.let { return it }
+        storedLegacyTreeUri()?.let { uri ->
+            runCatching { DocumentFile.fromTreeUri(appContext, uri) }.getOrNull()
+                ?.takeIf { it.exists() }?.let { return it }
+        }
+        return treeRoot()?.takeIf { it.name != FOLDER_NAME }
+    }
+
+    private fun releaseLegacyGrant() {
+        val uri = storedLegacyTreeUri() ?: return
+        runCatching {
+            resolver.releasePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        prefs.edit().remove(KEY_LEGACY_TREE_URI).apply()
+    }
+
     private fun treeRoot(): DocumentFile? {
-        testFolder?.let { return it.parentFile?.let { parent -> parent } ?: it }
+        testTree?.let { return it }
         val uri = storedTreeUri() ?: return null
         return runCatching { DocumentFile.fromTreeUri(appContext, uri) }.getOrNull()
             ?.takeIf { it.exists() }
     }
 
     private fun resolveFolder(): DocumentFile? {
-        testFolder?.let { return it }
         val root = treeRoot() ?: return null
+        if (root.name == FOLDER_NAME) return root.takeIf { it.exists() }
         return root.findFile(FOLDER_NAME)
     }
 
@@ -407,13 +585,27 @@ class SharedGgufStore(
 
     companion object {
         const val FOLDER_NAME = ".Sovereign_GGUFs"
+        /** Canonical path of the shared folder (Glenn's call, 6 Dec 2026): the storage root, not Documents. */
+        const val CANONICAL_PATH = "/storage/emulated/0/.Sovereign_GGUFs"
         const val INDEX_FILE = "models.json"
         private const val INDEX_TMP = "models.json.tmp"
         private const val PREFS_NAME = "shared_gguf_store"
         private const val KEY_TREE_URI = "tree_uri"
+        private const val KEY_LEGACY_TREE_URI = "legacy_tree_uri"
+        private const val KEY_LEGACY_MIGRATED = "legacy_folder_migrated"
         private const val KEY_LAST_LOADED_SHA = "last_loaded_sha256"
         private const val KEY_MIGRATED_PREFIX = "migrated_"
     }
+}
+
+/** Pure half of [SharedGgufStore.classifyPickedTree]: the folder itself is canonical, a parent holding it is legacy, anything else is unsupported. JVM-testable. */
+internal fun classifyPickedTreeByName(
+    treeName: String?,
+    hasFolderChild: Boolean
+): SharedGgufStore.PickedTreeKind = when {
+    treeName == SharedGgufStore.FOLDER_NAME -> SharedGgufStore.PickedTreeKind.CANONICAL_FOLDER
+    hasFolderChild -> SharedGgufStore.PickedTreeKind.LEGACY_PARENT
+    else -> SharedGgufStore.PickedTreeKind.UNSUPPORTED
 }
 
 /** Stream SHA-256; shared by the store, the downloader, and migration. */

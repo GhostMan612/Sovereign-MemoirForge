@@ -153,12 +153,20 @@ class MemoirStudio(
     // -- Shared GGUF store (SPEC.md §2, §9–§10) --------------------------------
 
     /**
-     * Adopt the user-picked SAF parent: persist the grant, create or adopt
-     * `.Sovereign_GGUFs` inside it, then scan. Never creates a second folder
-     * when another Sovereign app already made one there.
+     * Adopt the user-picked SAF tree: persist the grant, adopt the folder,
+     * then scan. The pick must be the `.Sovereign_GGUFs` folder itself (the
+     * root flow — the user creates it at the top of internal storage first,
+     * Android 11+ will not grant the storage root) or a legacy parent
+     * holding it; a bare parent is refused before anything is persisted,
+     * so a second folder is never created.
      */
     suspend fun adoptSharedFolder(treeUri: Uri) = operation(refreshVault = false) {
         val store = sharedModels ?: error("Shared model store is unavailable")
+        if (store.classifyPickedTree(treeUri) == SharedGgufStore.PickedTreeKind.UNSUPPORTED) {
+            error("Pick the .Sovereign_GGUFs folder itself — create it at the top of " +
+                "internal storage in your Files app first if it isn't there. Android " +
+                "won't let an app pick the storage root, so pick the folder, not the root.")
+        }
         store.persistGrant(treeUri)
         store.adoptOrCreateFolder() ?: error("Cannot create the shared model folder")
         refreshSharedStoreLocked()
@@ -244,6 +252,30 @@ class MemoirStudio(
     }
 
     /**
+     * Move the legacy shared folder's models (`Documents/.Sovereign_GGUFs`)
+     * into the canonical root folder (copy + SHA-256 verify + delete, once).
+     * Files that could not be moved stay in the old folder and are named in
+     * the reply — nothing is lost silently.
+     */
+    suspend fun migrateLegacySharedFolder() = operation(refreshVault = false) {
+        val store = sharedModels ?: error("Shared model store is unavailable")
+        check(store.hasGrant()) { "Pick the shared model folder first" }
+        val result = store.migrateLegacySharedFolder()
+        refreshSharedStoreLocked()
+        _state.value = _state.value.copy(reply = when {
+            result.failed.isEmpty() ->
+                "Moved ${result.moved.size} model(s) from Documents/.Sovereign_GGUFs " +
+                    "to the new shared folder. The old copies were deleted."
+            result.moved.isEmpty() ->
+                "Could not move the old models (${result.failed.joinToString()}). " +
+                    "They are still in Documents/.Sovereign_GGUFs."
+            else ->
+                "Moved ${result.moved.size} model(s); ${result.failed.size} could not be moved " +
+                    "(${result.failed.joinToString()}) and are still in Documents/.Sovereign_GGUFs."
+        })
+    }
+
+    /**
      * Refresh the shared-store UI state and return the auto-load candidate for
      * [initialize]: a verified model whose hash is catalog-known or was loaded
      * by this app before. Never throws — callers fall back to the legacy path.
@@ -274,13 +306,17 @@ class MemoirStudio(
     private fun buildSharedStoreUi(store: SharedGgufStore): SharedStoreUiState {
         if (!store.hasGrant()) {
             return SharedStoreUiState(setup = false, grantLost = store.grantLost(),
-                migrationCandidates = store.legacyModels().map { it.name })
+                migrationCandidates = store.legacyModels().map { it.name },
+                legacySharedFolderLabel = store.legacySharedFolderLabel(),
+                legacyMoveAvailable = store.legacyMoveAvailable())
         }
         val folder = store.adoptOrCreateFolder()
         val scan = runCatching { store.scan() }.getOrElse { error ->
             return SharedStoreUiState(setup = true, folderLabel = store.folderLabel().orEmpty(),
                 grantLost = false, lastScanError = error.message,
-                migrationCandidates = store.legacyModels().map { it.name })
+                migrationCandidates = store.legacyModels().map { it.name },
+                legacySharedFolderLabel = store.legacySharedFolderLabel(),
+                legacyMoveAvailable = store.legacyMoveAvailable())
         }
         val capabilities = conditions.capabilities()
         val catalogCandidates = ModelCatalog.approved.map { ScannedModel.fromCatalog(it) }
@@ -312,7 +348,9 @@ class MemoirStudio(
             suggestion = suggestion,
             suggestionNote = suggestionNote,
             migrationCandidates = candidates.map { it.file.name },
-            grantLost = false
+            grantLost = false,
+            legacySharedFolderLabel = store.legacySharedFolderLabel(),
+            legacyMoveAvailable = store.legacyMoveAvailable()
         )
     }
 
