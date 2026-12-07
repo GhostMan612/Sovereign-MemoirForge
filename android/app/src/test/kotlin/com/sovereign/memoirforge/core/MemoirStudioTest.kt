@@ -309,6 +309,73 @@ class MemoirStudioTest {
         }
     }
 
+    // M-04: utterance/session deletion unlinks the vault clip file as well
+    // as the row — and never unlinks a file outside the vault audio dir.
+    @Test fun deleteUtteranceRemovesRowAndUnlinksVaultClip() = runTest {
+        val audioDir = java.io.File(temporary.root, "memoir_vault/audio").apply { mkdirs() }
+        val clip = java.io.File(audioDir, "session_1_1.m4a").apply { writeText("fake-aac") }
+        val local = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine, audioVaultDir = audioDir)
+        local.initialize()
+        local.newSession("Porch")
+        val sessionId = local.state.value.activeSessionId!!
+        val id = vault.memoir.appendUtterance(sessionId, "The garage smelled of oil.", audioPath = clip.absolutePath)
+        local.deleteUtterance(id)
+        assertNull(local.state.value.error)
+        assertTrue(vault.memoir.utterances().none { it.id == id })
+        assertFalse(clip.exists())
+    }
+
+    @Test fun deleteUtteranceNeverUnlinksAFileOutsideTheVaultDir() = runTest {
+        val audioDir = java.io.File(temporary.root, "memoir_vault/audio").apply { mkdirs() }
+        val outside = java.io.File(temporary.root, "outside.m4a").apply { writeText("not-vault") }
+        val local = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine, audioVaultDir = audioDir)
+        local.initialize()
+        local.newSession("Porch")
+        val sessionId = local.state.value.activeSessionId!!
+        val absolute = vault.memoir.appendUtterance(sessionId, "Absolute outsider.",
+            audioPath = outside.absolutePath)
+        val traversal = vault.memoir.appendUtterance(sessionId, "Traversal outsider.",
+            audioPath = java.io.File(audioDir, "../outside.m4a").absolutePath)
+        local.deleteUtterance(absolute)
+        local.deleteUtterance(traversal)
+        assertNull(local.state.value.error)
+        assertTrue(vault.memoir.utterances().isEmpty())
+        assertTrue(outside.exists())
+    }
+
+    @Test fun deleteSessionRemovesEveryTurnAndUnlinksTheirClips() = runTest {
+        val audioDir = java.io.File(temporary.root, "memoir_vault/audio").apply { mkdirs() }
+        val clip = java.io.File(audioDir, "session_1_1.m4a").apply { writeText("fake-aac") }
+        val local = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine, audioVaultDir = audioDir)
+        local.initialize()
+        local.newSession("Porch")
+        val sessionId = local.state.value.activeSessionId!!
+        vault.memoir.appendUtterance(sessionId, "With audio.", audioPath = clip.absolutePath)
+        vault.memoir.appendUtterance(sessionId, "Typed only.")
+        local.deleteSession(sessionId)
+        assertNull(local.state.value.error)
+        assertNull(local.state.value.activeSessionId)
+        assertTrue(vault.memoir.sessions().isEmpty())
+        assertTrue(vault.memoir.utterances().isEmpty())
+        assertFalse(clip.exists())
+    }
+
+    @Test fun deleteEmptySessionIsWiredToAStudioOperation() = runTest {
+        val local = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine)
+        local.initialize()
+        local.newSession("Empty")
+        val empty = local.state.value.activeSessionId!!
+        local.deleteEmptySession(empty)
+        assertNull(local.state.value.error)
+        assertTrue(vault.memoir.sessions().isEmpty())
+        local.newSession("Full")
+        val full = local.state.value.activeSessionId!!
+        vault.memoir.appendUtterance(full, "Do not erase me.")
+        local.deleteEmptySession(full)
+        assertTrue(local.state.value.error?.contains("cannot be deleted") == true)
+        assertEquals(1, vault.memoir.sessions().size)
+    }
+
     @Test fun closeWhileOrbBusyRefusesAndStudioStaysUsable() = runTest {
         studio.initialize()
         studio.beginListening()

@@ -46,13 +46,14 @@ internal class AndroidSpeechFocus(context: Context, private val onLoss: () -> Un
 
 class AndroidVoiceSttEngine(
     private val context: Context,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val decoder: AudioClipDecoder = AacPcmDecoder
 ) : VoiceSttEngine {
     private var recognizer: SpeechRecognizer? = null
     private var generation = 0L
     private var reader: ParcelFileDescriptor? = null
     private var writer: ParcelFileDescriptor? = null
-    private var decoding: Job? = null
+    private var decoding: SttDecodeJob? = null
     private val main = Handler(Looper.getMainLooper())
 
     val available: Boolean get() = Build.VERSION.SDK_INT >= 33 &&
@@ -119,14 +120,9 @@ class AndroidVoiceSttEngine(
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
         })
-        decoding = scope.launch(Dispatchers.IO) {
-            try {
-                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { output ->
-                    AacPcmDecoder.decode(source.audioPath, output)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
+        decoding = SttDecodeJob(scope, decoder).also { job ->
+            job.start(context.filesDir, source.audioPath,
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) { failure ->
                 main.post {
                     if (generation == token) {
                         cancelImmediately()
@@ -201,7 +197,7 @@ class AndroidVoiceSttEngine(
 
     override fun cancelImmediately() {
         generation++
-        decoding?.cancel()
+        decoding?.cancelImmediately()
         decoding = null
         runCatching { reader?.close() }
         runCatching { writer?.close() }

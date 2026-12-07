@@ -100,6 +100,34 @@ class MemoirDatabase(
         sql.execute("DELETE FROM sessions WHERE id = ?", listOf(id))
     }
 
+    /**
+     * M-04: delete one utterance and hand its stored audio path back so the
+     * caller can unlink the clip. Returns null when the turn has no audio
+     * (a typed turn). The row delete fires the FTS delete trigger and
+     * cascades the utterance's entity mentions; open loops that resolved to
+     * this utterance keep the loop with a null source (ON DELETE SET NULL).
+     */
+    @Synchronized
+    fun deleteUtterance(id: Long): String? {
+        val path = utterances().firstOrNull { it.id == id }?.audioPath
+        sql.execute("DELETE FROM utterances WHERE id = ?", listOf(id))
+        return path
+    }
+
+    /**
+     * M-04: delete a session and every turn in it, returning the stored audio
+     * paths so the caller can unlink the clips. Utterances are deleted
+     * explicitly (not left to the ON DELETE CASCADE) so the returned paths
+     * are collected before any row disappears.
+     */
+    @Synchronized
+    fun deleteSession(id: Long): List<String> {
+        val paths = utterances(id).mapNotNull { it.audioPath }
+        sql.execute("DELETE FROM utterances WHERE session_id = ?", listOf(id))
+        sql.execute("DELETE FROM sessions WHERE id = ?", listOf(id))
+        return paths
+    }
+
     @Synchronized
     fun appendUtterance(
         sessionId: Long, text: String, speaker: Speaker = Speaker.USER, audioPath: String? = null,

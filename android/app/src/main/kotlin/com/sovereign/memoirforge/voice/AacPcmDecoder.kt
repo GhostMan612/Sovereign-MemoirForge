@@ -7,12 +7,25 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import java.io.File
 import java.io.OutputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-object AacPcmDecoder {
-    suspend fun decode(path: String, output: OutputStream) {
+/**
+ * Decodes a vault clip to 16 kHz mono PCM16. The decoder is the seam the STT
+ * engine (and its tests) program against: a fake can stand in for
+ * [AacPcmDecoder] without touching MediaCodec.
+ */
+interface AudioClipDecoder {
+    suspend fun decode(filesDirectory: File, path: String, output: OutputStream)
+}
+
+object AacPcmDecoder : AudioClipDecoder {
+    override suspend fun decode(filesDirectory: File, path: String, output: OutputStream) {
+        // m-08: confine before any framework call — setDataSource must never
+        // see a path outside the vault audio dir.
+        AudioVaultPolicy.requireVaultClip(AudioVaultPolicy.vaultAudioDir(filesDirectory), path)
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -34,7 +47,13 @@ object AacPcmDecoder {
             while (!outputEnded) {
                 currentCoroutineContext().ensureActive()
                 if (!inputEnded) {
-                    val index = decoder.dequeueInputBuffer(10_000)
+                    // m-05: 1 ms dequeue timeouts (was 10 ms), with an
+                    // ensureActive check after every dequeue return as well
+                    // as at the loop top, so a cancelled decode unwinds
+                    // within one dequeue slice instead of lingering behind
+                    // a blocking call.
+                    val index = decoder.dequeueInputBuffer(1_000)
+                    currentCoroutineContext().ensureActive()
                     if (index >= 0) {
                         val buffer = checkNotNull(decoder.getInputBuffer(index))
                         val size = extractor.readSampleData(buffer, 0)
@@ -47,7 +66,8 @@ object AacPcmDecoder {
                         }
                     }
                 }
-                val index = decoder.dequeueOutputBuffer(info, 10_000)
+                val index = decoder.dequeueOutputBuffer(info, 1_000)
+                currentCoroutineContext().ensureActive()
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val decoded = decoder.outputFormat
                     check(decoded.getInteger(MediaFormat.KEY_SAMPLE_RATE) == 16_000 &&
