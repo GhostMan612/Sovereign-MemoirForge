@@ -33,4 +33,32 @@ object AudioVaultRecovery {
             runCatching { retriever.release() }
         }
     }
+
+    /**
+     * Process-death orphans (M-01): a process that dies mid-recording leaves
+     * an unfinalised `.m4a` behind (no `moov` atom, so its duration reads as
+     * 0) and `findPending` will never re-link it — nothing ever cleaned it
+     * up. Such a file is untranscribable and unplayable, so the startup
+     * sweep deletes it best-effort instead of letting orphans accumulate
+     * forever. Only files matching the vault clip name shape are ever
+     * touched, linked files are never deleted, and the sweep runs at startup
+     * when no recording can be active. Returns the files actually deleted.
+     */
+    fun sweepOrphans(
+        filesDirectory: File,
+        linkedPaths: Set<String>,
+        durationMs: (File) -> Long = ::androidDuration
+    ): List<File> {
+        val directory = File(filesDirectory, "memoir_vault/audio")
+        return directory.listFiles().orEmpty().sortedBy { it.name }.mapNotNull { file ->
+            if (Regex("""session_\d+_\d+\.m4a""").matchEntire(file.name) == null ||
+                !file.isFile || file.canonicalFile.parentFile != directory.canonicalFile ||
+                file.canonicalPath in linkedPaths) return@mapNotNull null
+            val duration = runCatching { durationMs(file) }.getOrDefault(0)
+            if (file.length() == 0L || duration <= 0) {
+                runCatching { file.delete() }
+                if (!file.exists()) file else null
+            } else null
+        }
+    }
 }

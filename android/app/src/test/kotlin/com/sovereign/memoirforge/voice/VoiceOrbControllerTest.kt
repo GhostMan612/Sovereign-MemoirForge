@@ -18,8 +18,11 @@ class VoiceOrbControllerTest {
         var speaking = false
         var evaluating = false
         var focus = false
+        var callActive = false
         var recorderStarts = 0
         var recorderAborts = 0
+        var finishInterruptedCalls = 0
+        var clipFileExists = false
         var sttStops = 0
         var ttsStops = 0
         var playbackStops = 0
@@ -39,6 +42,7 @@ class VoiceOrbControllerTest {
                 if (startsFail) error("low storage")
                 recording = true
                 recorderStarts++
+                clipFileExists = true
                 events += "recorder.start"
             }
             override fun finish(): AudioClip {
@@ -47,7 +51,19 @@ class VoiceOrbControllerTest {
                 events += "recorder.finish"
                 return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
             }
-            override fun abort() { recording = false; recorderAborts++; events += "recorder.abort" }
+            override fun abort() {
+                recording = false
+                recorderAborts++
+                clipFileExists = false
+                events += "recorder.abort"
+            }
+            override fun finishInterrupted(): AudioClip? {
+                finishInterruptedCalls++
+                if (!recording) return null
+                recording = false
+                events += "recorder.finishInterrupted"
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
+            }
             override fun amplitude() = 0
         }
         val stt = object : VoiceSttEngine {
@@ -102,7 +118,7 @@ class VoiceOrbControllerTest {
             override fun stop() { monitorStops++; voiceOnset = null }
         }
         val controller = VoiceOrbController(scope, recorder, stt, tts, store, { permission },
-            { playbackStops++ }, monitor, clock).also { it.onForeground() }
+            { playbackStops++ }, monitor, { callActive }, clock).also { it.onForeground() }
 
         fun finalText(text: String = "The porch was cold.") { transcript!!.invoke(text) }
         fun ttsDone() { speaking = false; focus = false; finished!!.invoke() }
@@ -248,7 +264,12 @@ class VoiceOrbControllerTest {
         assertFalse(h.recognizing)
         assertFalse(h.speaking)
         assertFalse(h.focus)
-        assertTrue(h.recorderAborts > 0 && h.sttStops > 0 && h.ttsStops > 0 && h.playbackStops > 0 && h.monitorStops > 0)
+        assertTrue(h.sttStops > 0 && h.ttsStops > 0 && h.playbackStops > 0 && h.monitorStops > 0)
+        // M-01: no recording was active, so there is no partial clip to
+        // abort — the lifecycle stop attempts the keep (finishInterrupted)
+        // and deletes nothing.
+        assertEquals(0, h.recorderAborts)
+        assertEquals(1, h.finishInterruptedCalls)
         assertFalse(h.controller.state.value.handsFree)
     }
 
@@ -256,10 +277,74 @@ class VoiceOrbControllerTest {
         val h = harness()
         h.controller.start()
         runCurrent()
-        h.controller.onStop()
+        // M-01: user stop is stopNow(), not the lifecycle onStop() — the
+        // delete-on-user-stop behaviour stays pinned exactly as before.
+        h.controller.stopNow()
         runCurrent()
         assertFalse(h.recording)
         assertTrue(h.saved.isEmpty())
+        assertNull(h.controller.state.value.pendingClip)
+        assertTrue(h.recorderAborts > 0)
+        assertFalse(h.clipFileExists)
+        assertEquals("Stopped — partial clip deleted. Completed clips and saved memories are kept.",
+            h.controller.state.value.status)
+    }
+
+    @Test fun lifecycleStopKeepsThePartialClipInsteadOfDeletingIt() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        h.controller.onStop()
+        runCurrent()
+        assertFalse(h.recording)
+        assertEquals(1, h.finishInterruptedCalls)
+        assertEquals(0, h.recorderAborts)
+        assertTrue(h.clipFileExists)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals("Recording interrupted — clip kept, retry transcription or type it.",
+            h.controller.state.value.status)
+        assertTrue(h.saved.isEmpty())
+    }
+
+    @Test fun callAnsweredMidRecordingKeepsThePartialClipWithoutTranscribing() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        h.callActive = true
+        advanceTimeBy(100)
+        runCurrent()
+        assertFalse(h.recording)
+        assertFalse(h.recognizing)
+        assertTrue(h.clipFileExists)
+        assertEquals(0, h.recorderAborts)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertEquals("Recording interrupted — clip kept, retry transcription or type it.",
+            h.controller.state.value.status)
+        assertNull(h.controller.state.value.error)
+        assertTrue(h.saved.isEmpty())
+    }
+
+    @Test fun interruptedClipCanBeRetriedAndSaved() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        h.controller.onStop()
+        runCurrent()
+        val kept = h.controller.state.value.pendingClip
+        assertNotNull(kept)
+        // Returning to the foreground (onStart) re-arms the controller.
+        h.controller.onForeground()
+        h.controller.retryTranscription()
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText("Recovered words.")
+        runCurrent()
+        assertEquals(kept, h.saved.single().second)
+        assertEquals("Recovered words.", h.saved.single().first)
         assertNull(h.controller.state.value.pendingClip)
     }
 

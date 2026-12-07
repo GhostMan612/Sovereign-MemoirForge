@@ -18,6 +18,13 @@ interface VoiceRecorder {
     fun start(sessionId: Long)
     fun finish(): AudioClip
     fun abort()
+    /**
+     * M-01: stop an in-progress recording without deleting it. Returns the
+     * partial clip when the backend stopped cleanly and the file holds
+     * audio; returns null (and deletes the file) when nothing is recording
+     * or the partial is empty or unfinalised. Never throws.
+     */
+    fun finishInterrupted(): AudioClip?
     fun amplitude(): Int
 }
 
@@ -105,6 +112,34 @@ class AudioVaultRecorder(
         }
         file?.let { check(it.delete() || !it.exists()) { "Cannot remove the partial audio clip." } }
         file = null
+    }
+
+    @Synchronized
+    override fun finishInterrupted(): AudioClip? {
+        val current = backend ?: return null
+        val target = file ?: return null
+        return try {
+            current.stop()
+            val duration = ((elapsedClock() - startedNs) / 1_000_000).coerceAtLeast(0)
+            runCatching { current.release() }
+            backend = null
+            file = null
+            if (target.length() > 0 && duration > 0) {
+                AudioClip(sessionId, target.canonicalPath, 0, duration)
+            } else {
+                runCatching { target.delete() }
+                null
+            }
+        } catch (failure: Exception) {
+            // The backend could not be stopped cleanly (e.g. the clip is too
+            // short to finalise): the file is unusable, so remove it like
+            // abort() does rather than surfacing an untranscribable clip.
+            runCatching { current.release() }
+            backend = null
+            file = null
+            runCatching { target.delete() }
+            null
+        }
     }
 
     @Synchronized

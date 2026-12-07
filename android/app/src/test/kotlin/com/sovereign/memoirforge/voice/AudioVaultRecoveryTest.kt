@@ -44,4 +44,27 @@ class AudioVaultRecoveryTest {
         assertEquals(first.canonicalPath,
             AudioVaultRecovery.findPending(temporary.root, 1, emptySet()) { 1800 }!!.audioPath)
     }
+    @Test fun unfinalisedOrphansAreSweptAndLinkedOrUsableFilesAreUntouched() {
+        val orphan = clip("session_1_100.m4a")
+        val usable = clip("session_1_200.m4a")
+        val linkedOrphan = clip("session_1_300.m4a")
+        val empty = clip("session_1_400.m4a")
+        empty.writeBytes(byteArrayOf())
+        val deleted = AudioVaultRecovery.sweepOrphans(temporary.root,
+            setOf(linkedOrphan.canonicalPath)) {
+            if (it.name.contains("100") || it.name.contains("300")) 0 else 1800
+        }
+        assertEquals(listOf(orphan.canonicalFile, empty.canonicalFile),
+            deleted.map { it.canonicalFile })
+        assertFalse(orphan.exists())
+        assertFalse(empty.exists())
+        assertTrue(usable.exists())
+        assertTrue(linkedOrphan.exists())
+    }
+    @Test fun sweepIgnoresForeignNamesAndNonFiles() {
+        val foreign = clip("arbitrary.m4a")
+        val deleted = AudioVaultRecovery.sweepOrphans(temporary.root, emptySet()) { 0 }
+        assertTrue(deleted.isEmpty())
+        assertTrue(foreign.exists())
+    }
 }

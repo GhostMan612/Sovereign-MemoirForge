@@ -230,7 +230,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); model.onForeground() }
-    override fun onStop() { model.onStop(); super.onStop() }
+    override fun onStop() {
+        // M-01: a config change (rotation) recreates the activity but the
+        // ViewModel — and the voice turn — survive it, so do not tear the
+        // turn down; the recording continues across it. Only a real
+        // backgrounding stops the orb, and even then the partial clip is
+        // kept (VoiceOrbController.onStop finishes it, never deletes it).
+        if (!isChangingConfigurations) model.onStop()
+        super.onStop()
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("page", destination.value)
         super.onSaveInstanceState(outState)
