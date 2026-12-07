@@ -18,12 +18,18 @@ interface VoiceTurnStore {
 }
 
 interface VoiceOnsetMonitor {
-    fun start(onVoice: () -> Unit)
+    /**
+     * Starts listening for voice onset. Returns true when the monitor is
+     * actually running; false when it cannot start (no AEC, no microphone
+     * permission, start failure) — the caller surfaces that instead of
+     * leaving barge-in silently dead (m-02).
+     */
+    fun start(onVoice: () -> Unit): Boolean
     fun stop()
 }
 
 object NoVoiceOnsetMonitor : VoiceOnsetMonitor {
-    override fun start(onVoice: () -> Unit) = Unit
+    override fun start(onVoice: () -> Unit) = false
     override fun stop() = Unit
 }
 
@@ -427,12 +433,17 @@ class VoiceOrbController(
         _state.value = _state.value.copy(status = "Speaking. Tap the orb to interrupt.")
         val finished = CompletableDeferred<Unit>()
         tts.speak(reply) { if (generation == token) finished.complete(Unit) }
-        if (_state.value.handsFree) onset.start { if (generation == token) bargeIn() }
+        // m-02: a monitor that cannot start (no AEC on this device) is
+        // surfaced in the final status instead of silently leaving
+        // hands-free barge-in dead.
+        val bargeInAvailable = if (_state.value.handsFree) onset.start { if (generation == token) bargeIn() } else true
         withTimeout(ttsTimeoutMs(reply)) { finished.await() }
         onset.stop()
         checkCurrent(token)
         transition(OrbState.IDLE)
-        _state.value = _state.value.copy(status = "Saved. Ready for the next memory.")
+        _state.value = _state.value.copy(status = if (_state.value.handsFree && !bargeInAvailable)
+            "Saved. Barge-in unavailable on this device — tap the orb to interrupt."
+        else "Saved. Ready for the next memory.")
     }
 
     private fun invalidateResources() {

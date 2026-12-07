@@ -11,7 +11,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class AudioVaultPlayer(context: Context) {
     private val directory = AudioVaultPolicy.vaultAudioDir(context.filesDir)
-    private val focus = AndroidSpeechFocus(context) { stop() }
+    // m-15: playback focus is requested with USAGE_MEDIA — the same usage
+    // the MediaPlayer is configured with — and a duck lowers the volume
+    // transiently instead of stopping the clip; only a real loss stops it.
+    private val focus = AndroidSpeechFocus(context, AudioAttributes.USAGE_MEDIA,
+        onDuck = { player?.setVolume(0.2f, 0.2f) },
+        onGain = { player?.setVolume(1.0f, 1.0f) }) { stop() }
     private var player: MediaPlayer? = null
     private var generation = 0L
     private val _playingPath = MutableStateFlow<String?>(null)
