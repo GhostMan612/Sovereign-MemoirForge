@@ -86,6 +86,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
             voiceAvailable = input.available
             val output = AndroidVoiceTtsEngine(application)
             tts = output
+            val callState = AndroidVoiceCallState(application)
             val voiceController = VoiceOrbController(viewModelScope, AudioVaultRecorder(application), input,
                 output, StudioVoiceTurnStore(opened),
                 permissionGranted = {
@@ -94,7 +95,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 stopPlayback = playback::stop,
                 onset = AndroidVoiceOnsetMonitor(application, viewModelScope),
-                callActive = AndroidVoiceCallState(application))
+                callActive = callState::invoke)
             controller = voiceController
             output.onError = voiceController::fail
             opened.state.value.activeSessionId?.let { session ->
