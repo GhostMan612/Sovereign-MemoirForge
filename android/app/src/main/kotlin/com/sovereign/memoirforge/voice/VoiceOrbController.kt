@@ -42,6 +42,14 @@ data class VoiceOrbState(
 private const val INTERRUPTED_CLIP_STATUS =
     "Recording interrupted — clip kept, retry transcription or type it."
 
+/** M-03: the STT wait budget is derived from the clip instead of a
+ *  constant 45 s, so the longest legal 60 s turn can be transcribed. A
+ *  30 s margin covers decode + recognition startup on a slow device; the
+ *  45 s floor keeps the existing budget for short clips. Retry re-enters
+ *  transcribeAndRespond with the same clip, so it gets the same budget. */
+internal fun sttTimeoutMs(clip: AudioClip): Long =
+    ((clip.endMs - clip.startMs) + 30_000).coerceAtLeast(45_000)
+
 class VoiceOrbController(
     private val scope: CoroutineScope,
     private val recorder: VoiceRecorder,
@@ -304,7 +312,7 @@ class VoiceOrbController(
             clip = clip,
             onError = { if (generation == token) transcript.completeExceptionally(IllegalStateException(it)) }
         )
-        val text = withTimeout(45_000) { transcript.await() }
+        val text = withTimeout(sttTimeoutMs(clip)) { transcript.await() }
         stt.stopListening()
         checkCurrent(token)
         check(text.isNotBlank()) { "No transcript recognized. The audio is kept; type its transcript." }

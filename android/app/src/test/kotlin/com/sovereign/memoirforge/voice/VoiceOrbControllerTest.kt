@@ -23,6 +23,7 @@ class VoiceOrbControllerTest {
         var recorderAborts = 0
         var finishInterruptedCalls = 0
         var clipFileExists = false
+        var clipDurationMs = 1000L
         var sttStops = 0
         var ttsStops = 0
         var playbackStops = 0
@@ -49,7 +50,7 @@ class VoiceOrbControllerTest {
                 check(recording)
                 recording = false
                 events += "recorder.finish"
-                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, clipDurationMs)
             }
             override fun abort() {
                 recording = false
@@ -62,7 +63,7 @@ class VoiceOrbControllerTest {
                 if (!recording) return null
                 recording = false
                 events += "recorder.finishInterrupted"
-                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, 1000)
+                return AudioClip(1, "/private/memoir_vault/audio/session_1_123.m4a", 0, clipDurationMs)
             }
             override fun amplitude() = 0
         }
@@ -439,6 +440,41 @@ class VoiceOrbControllerTest {
         val h = harness()
         transcribing(h)
         advanceTimeBy(45_001)
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recognizing)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertNotNull(h.controller.state.value.error)
+    }
+
+    @Test fun sttTimeoutScalesWithClipDuration() {
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 1_000)))
+        assertEquals(45_000, sttTimeoutMs(AudioClip(1, "x", 0, 15_000)))
+        assertEquals(60_000, sttTimeoutMs(AudioClip(1, "x", 0, 30_000)))
+        assertEquals(90_000, sttTimeoutMs(AudioClip(1, "x", 0, 60_000)))
+    }
+
+    @Test fun sixtySecondClipTranscribesWhenRecognitionCompletesAtFiftySeconds() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(50_000)
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText()
+        runCurrent()
+        assertEquals(1, h.saved.size)
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+    }
+
+    @Test fun stalledRecognizerStillTimesOutForALongClip() = runTest {
+        val h = harness()
+        h.clipDurationMs = 60_000
+        transcribing(h)
+        advanceTimeBy(90_001)
         runCurrent()
         assertEquals(OrbState.IDLE, h.controller.state.value.orb)
         assertFalse(h.recognizing)
