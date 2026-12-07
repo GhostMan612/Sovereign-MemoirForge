@@ -575,6 +575,9 @@ class MemoirStudio(
         }
     }
 
+    // m-18 contract: deleting a chapter never deletes its scenes — the
+    // schema's ON DELETE SET NULL unparents them and they survive with a
+    // null chapterId.
     suspend fun deleteChapter(id: Long) = operation { memoir.deleteChapter(id) }
     suspend fun deleteScene(id: Long) = operation { memoir.deleteScene(id) }
     suspend fun deleteEntity(id: Long) = operation { memoir.deleteEntity(id) }

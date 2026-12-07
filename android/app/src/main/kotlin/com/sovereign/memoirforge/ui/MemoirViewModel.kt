@@ -30,6 +30,11 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     val playingPath = _playingPath.asStateFlow()
     private val _audioCues = MutableSharedFlow<OrbAudioCue>(extraBufferCapacity = 4)
     val audioCues = _audioCues.asSharedFlow()
+    // m-16: buffer-1 + tryEmit is a deliberate decision, not an accident.
+    // The hint text is identical for every busy orb state, so a burst of
+    // dropped commands loses no information — the extras are duplicates of
+    // the one hint that survives for the collector. A replay buffer would
+    // instead re-deliver a stale hint to a late collector.
     private val _busyHints = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val busyHints = _busyHints.asSharedFlow()
     private data class Command(val action: suspend MemoirStudio.() -> Unit)
@@ -130,7 +135,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 if (CommandGate.shouldRun(orb)) {
                     withContext(Dispatchers.IO) { command.action.invoke(opened) }
                 } else {
-                    CommandGate.busyHint(orb)?.let { _busyHints.tryEmit(it) }
+                    CommandGate.onBusy(orb)?.let { _busyHints.tryEmit(it) }
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -316,4 +321,7 @@ internal object CommandGate {
 
     fun busyHint(orb: OrbState): String? =
         if (orb == OrbState.IDLE) null else "Voice Orb is busy — tap Stop to interrupt"
+
+    /** The hint a dropped command surfaces, or null when the orb is IDLE. */
+    fun onBusy(orb: OrbState): String? = busyHint(orb)
 }

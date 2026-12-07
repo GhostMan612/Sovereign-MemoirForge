@@ -34,9 +34,49 @@ class MemoirStudioTest {
     @After fun tearDown() { vault.close() }
 
     @Test fun busyCommandGateExplainsInsteadOfDroppingSilently() {
-        assertNull(CommandGate.busyHint(OrbState.IDLE))
-        assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(OrbState.SPEAKING))
-        assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(OrbState.LISTENING))
+        for (orb in OrbState.entries) {
+            assertEquals(orb == OrbState.IDLE, CommandGate.shouldRun(orb))
+            if (orb == OrbState.IDLE) assertNull(CommandGate.onBusy(orb))
+            else assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.onBusy(orb))
+        }
+    }
+
+    // m-18: the deleteChapter contract, written down first and then pinned —
+    // deleting a chapter never deletes its scenes; the schema's ON DELETE
+    // SET NULL unparents them and they survive with a null chapterId.
+    @Test fun deleteChapterWithLiveScenesKeepsTheScenesUnparented() = runTest {
+        studio.initialize()
+        studio.newSession("Old name")
+        studio.submit("The garage smelled of acrid oil.")
+        val sourceId = vault.memoir.utterances().first { it.speaker == Speaker.USER }.id
+        val chapterId = vault.memoir.createChapter("Garage chapter")
+        val sceneId = vault.memoir.createScene("Garage scene", "Acrid oil prose.", listOf(sourceId), chapterId)
+        studio.deleteChapter(chapterId)
+        assertNull(studio.state.value.error)
+        assertTrue(vault.memoir.chapters().isEmpty())
+        val scene = vault.memoir.scenes().single()
+        assertEquals(sceneId, scene.id)
+        assertNull(scene.chapterId)
+        assertEquals("Acrid oil prose.", scene.polishedMd)
+    }
+
+    @Test fun blankRenameIsAnErrorAndChangesNothing() = runTest {
+        studio.initialize()
+        studio.newSession("Keep me")
+        val sessionId = studio.state.value.activeSessionId!!
+        studio.renameSession(sessionId, "   ")
+        assertTrue(studio.state.value.error?.contains("Give the session a title") == true)
+        assertEquals("Keep me", vault.memoir.sessions().single { it.id == sessionId }.title)
+    }
+
+    @Test fun searchLexemesReturnsTheExactSeededWordSet() = runTest {
+        studio.initialize()
+        studio.searchLexemes("sharp")
+        // Exact set for the seed lexicon, verified against lexical_seed.db:
+        // acrid ("Sharp, pungent…"), brittle ("…sharp yet ready…"), glint
+        // ("…sharp flash…"). No other seed entry contains the token "sharp".
+        assertEquals(setOf("acrid", "brittle", "glint"),
+            studio.state.value.lexemeSearchResults.map { it.word }.toSet())
     }
 
     @Test fun deleteRenameAndSearchOperationsReachTheVault() = runTest {
