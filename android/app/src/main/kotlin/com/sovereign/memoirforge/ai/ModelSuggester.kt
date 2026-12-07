@@ -40,6 +40,9 @@ sealed interface SuggestionResult {
     data class None(val reason: String) : SuggestionResult
 }
 
+/** Per-model fit info for the D14 missing list: expected RAM and whether it fits this device. */
+data class ModelFit(val expectedRamBytes: Long, val fits: Boolean)
+
 object ModelSuggester {
     /** Flat KV reserve when the header did not supply layers/hidden (ctx ≤ 2048). */
     const val DEFAULT_KV_RESERVE_BYTES = 64L * 1024L * 1024L
@@ -47,6 +50,24 @@ object ModelSuggester {
     const val MAX_RAM_FRACTION = 0.5
     /** The 4 GB tier never gets a 3B+ suggestion (SPEC.md §6, Moto G 2025). */
     const val COMPACT_MAX_PARAMS_B = 3.0
+
+    /**
+     * Fit info for one model (D14): the same estimate + tier/ceiling rules
+     * [suggest] uses, exposed per model so the missing list can show
+     * expected RAM and "fits / does not fit this device" for each entry.
+     * Unknown quant reports Long.MAX_VALUE RAM and never fits.
+     */
+    fun fit(
+        model: ScannedModel,
+        capabilities: DeviceCapabilities,
+        contextTokens: Int = 2048
+    ): ModelFit {
+        val tier = HardwareGate.resolveTier(capabilities)
+        return ModelFit(
+            expectedRamBytes = estimateRamBytes(model, contextTokens),
+            fits = fits(model, tier, capabilities, contextTokens)
+        )
+    }
 
     fun estimateRamBytes(
         paramsB: Double,

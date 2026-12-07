@@ -5,6 +5,7 @@ package com.sovereign.memoirforge.core
 
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
+import com.sovereign.memoirforge.ai.ApprovedModel
 import com.sovereign.memoirforge.ai.EngineKind
 import com.sovereign.memoirforge.ai.EngineStatus
 import com.sovereign.memoirforge.ai.GgufMigration
@@ -19,6 +20,8 @@ import com.sovereign.memoirforge.ai.SharedGgufStore
 import com.sovereign.memoirforge.ai.SharedDeletePrompt
 import com.sovereign.memoirforge.ai.SharedStoreUiState
 import com.sovereign.memoirforge.ai.SuggestionResult
+import com.sovereign.memoirforge.ai.findMissingModels
+import com.sovereign.memoirforge.ai.toMissingUi
 import com.sovereign.memoirforge.ai.sha256Stream
 import com.sovereign.memoirforge.data.*
 import com.sovereign.memoirforge.editor.MemoirExporter
@@ -261,18 +264,21 @@ class MemoirStudio(
     }
 
     /**
-     * Download the approved catalog model into the shared folder (verified
+     * Download an approved catalog model into the shared folder (verified
      * hash + index entry; a tampered download is rejected and leaves no file).
      * Refuses outright when the shared folder is not set up — never silently
-     * downloads into private storage (SPEC.md §10).
+     * downloads into private storage (SPEC.md §10). The D6 free-space gate
+     * runs inside the downloader before any byte is written: below 2× the
+     * model size the download is blocked with a message naming the space
+     * needed and available. Never auto-downloads — the caller is a Download
+     * button tap (D14).
      */
-    suspend fun downloadSharedModel() = operation(refreshVault = false) {
+    suspend fun downloadSharedModel(spec: ApprovedModel = ModelCatalog.default) = operation(refreshVault = false) {
         val store = sharedModels ?: error("Shared model store is unavailable")
         val cache = sharedCacheDir ?: error("Shared download cache is unavailable")
         check(store.hasGrant()) {
             "Pick the shared model folder first — downloads never go to private storage"
         }
-        val spec = ModelCatalog.default
         val downloader = SharedGgufDownloader(cache, store)
         _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = 0f))
         try {
@@ -416,6 +422,15 @@ class MemoirStudio(
             is SuggestionResult.Suggest -> suggestionResult.suggestion.reason
             is SuggestionResult.None -> suggestionResult.reason
         }
+        // D14: catalog models missing from the shared folder (absent, or
+        // present with a wrong size/hash), with fit info and the
+        // recommendation highlighted when the recommended model is missing.
+        // A list only — nothing here starts a download.
+        val missing = toMissingUi(
+            findMissingModels(ModelCatalog.approved, scan.models),
+            suggestion?.model?.fileName,
+            capabilities
+        )
         val sharedHashes = scan.models.map { it.sha256 }.toSet()
         val movedHashes = store.legacyModels()
             .mapNotNull { runCatching { it.inputStream().use { stream -> sha256Stream(stream) } }.getOrNull() }
@@ -432,6 +447,7 @@ class MemoirStudio(
             unrecognized = scan.unrecognized,
             suggestion = suggestion,
             suggestionNote = suggestionNote,
+            missing = missing,
             migrationCandidates = candidates.map { it.file.name },
             grantLost = false,
             legacySharedFolderLabel = store.legacySharedFolderLabel(),

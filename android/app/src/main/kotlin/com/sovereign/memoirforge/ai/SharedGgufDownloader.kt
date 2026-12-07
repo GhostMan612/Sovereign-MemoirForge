@@ -25,10 +25,26 @@ import java.net.URL
  * touches HTTP. A cancelled download leaves no partial file in the shared
  * folder (the temp file is deleted on every failure path, including
  * cancellation, which arrives as an exception from the stream).
+ *
+ * Free-space gate (D6, spec value — Glenn's call, 7 Dec 2026): before a
+ * download starts, free space must be at least [FREE_SPACE_MULTIPLIER]×
+ * the model size — the transient holds both the cache temp and the copy
+ * into the shared folder. Below that, [download] blocks with a message
+ * naming the space needed and the space available. Glenn can change the
+ * multiplier; do NOT change the number in a PR.
  */
 class SharedGgufDownloader(
     private val cacheDir: File,
-    private val store: SharedGgufStore? = null
+    private val store: SharedGgufStore? = null,
+    /**
+     * Bytes free on the volume that holds both the cache temp and the shared
+     * folder. Defaults to the cache dir's usable space: on current Android
+     * the emulated external volume shares the userdata partition with the
+     * app cache, so one volume's free space gates both halves of the
+     * transient (device leg confirms on the Moto G). Injectable so tests can
+     * fake a full disk.
+     */
+    private val freeBytes: () -> Long = { cacheDir.usableSpace }
 ) {
     /**
      * Download [spec] into the shared folder. [onProgress] receives
@@ -42,6 +58,7 @@ class SharedGgufDownloader(
         if (!store.hasGrant()) {
             error("Shared model folder is not set up — refusing a private download")
         }
+        checkFreeSpace(spec)
         val tmp = tmpFile(spec)
         try {
             downloadToTemp(spec, tmp, onProgress)
@@ -119,6 +136,35 @@ class SharedGgufDownloader(
         // fetchToTemp verifies size+hash of the whole file after the stream ends,
         // which covers both the fresh and the resumed path (a resumed hash is
         // only trustworthy once the complete file is re-read).
+    }
+
+    /**
+     * D6 free-space gate: refuse the download unless free space is at least
+     * [FREE_SPACE_MULTIPLIER]× the model size. The message names the space
+     * needed and the space available, so the user knows what to free. Runs
+     * before any byte is written — a blocked download leaves no temp file.
+     */
+    fun checkFreeSpace(spec: ApprovedModel) {
+        freeSpaceBlockMessage(spec, freeBytes())?.let { throw IllegalStateException(it) }
+    }
+
+    companion object {
+        /**
+         * Free-space multiplier (D6 spec value — Glenn's call, 7 Dec 2026;
+         * Glenn can change it): a download needs this many times the model
+         * size free — the cache temp plus the copy into the shared folder.
+         */
+        const val FREE_SPACE_MULTIPLIER = 2L
+    }
+
+    /** The block message when [free] is below the D6 gate for [spec], else null. Pure, JVM-testable. */
+    internal fun freeSpaceBlockMessage(spec: ApprovedModel, free: Long): String? {
+        val required = spec.sizeBytes * FREE_SPACE_MULTIPLIER
+        if (free >= required) return null
+        return "Not enough free space to download ${spec.displayName}: needs " +
+            "${ModelSuggester.formatBytes(required)} free (${FREE_SPACE_MULTIPLIER}× the " +
+            "${ModelSuggester.formatBytes(spec.sizeBytes)} model), but only " +
+            "${ModelSuggester.formatBytes(free)} is available. Free space and try again."
     }
 
     private fun tmpFile(spec: ApprovedModel) = File(cacheDir, spec.fileName + ".download.tmp")

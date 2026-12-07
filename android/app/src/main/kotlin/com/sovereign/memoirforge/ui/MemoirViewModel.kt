@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sovereign.memoirforge.MemoirApplication
+import com.sovereign.memoirforge.ai.ApprovedModel
 import com.sovereign.memoirforge.ai.ScannedModel
 import com.sovereign.memoirforge.core.MemoirStudio
 import com.sovereign.memoirforge.core.StudioState
@@ -174,6 +175,8 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun rescanSharedStore() { run { rescanSharedStore() } }
     fun loadSharedModel(model: ScannedModel) { run { loadSharedModel(model) } }
     fun downloadSharedModel() { run { downloadSharedModel() } }
+    /** D14: download one missing catalog model (per-model Download button). */
+    fun downloadSharedModel(spec: ApprovedModel) { run { downloadSharedModel(spec) } }
     fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
     fun migrateAllLegacy() { run { migrateAllLegacy() } }
     fun migrateLegacySharedFolder() { run { migrateLegacySharedFolder() } }
