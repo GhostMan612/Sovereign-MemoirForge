@@ -44,5 +44,16 @@ $fullLog = Invoke-Adb logcat '-d' | Out-String
 [IO.File]::WriteAllText((Join-Path $Evidence 'wo003-full-logcat.txt'), $fullLog, $utf8)
 $payload = Get-Content -LiteralPath $local -Raw | ConvertFrom-Json
 if ($payload.PSObject.Properties.Name -contains 'error') { throw "The on-device benchmark failed: $($payload.error)" }
+# M-06 (Pack 9 abort SLA): a mid-generation cancel must land in under 500 ms
+# wall time with the GGUF_CANCELLED fallback. Fail the run otherwise, so the
+# number in prose can never drift from the committed artifact again — the
+# artifact pins sla_ms: 500 next to the measured wall_ms (currently 168 ms).
+if (-not ($payload.PSObject.Properties.Name -contains 'cancel')) { throw 'The benchmark JSON has no cancel block.' }
+if ($payload.cancel.fallback_reason -ne 'GGUF_CANCELLED') {
+    throw "Cancel did not land on the GGUF_CANCELLED fallback: $($payload.cancel.fallback_reason)"
+}
+if ($null -eq $payload.cancel.wall_ms -or $payload.cancel.wall_ms -ge 500) {
+    throw "Cancel wall time $($payload.cancel.wall_ms) ms breached the 500 ms abort SLA."
+}
 Invoke-Adb shell 'rm -f /sdcard/Android/data/com.sovereign.memoirforge/files/wo003-model.gguf'
 Get-Content -LiteralPath $local

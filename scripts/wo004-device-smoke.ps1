@@ -2,7 +2,16 @@ param(
     [string]$Serial = 'ZT4222BMWN',
     [string]$Root = 'D:\MemoirForge-WO004',
     [string]$Apk = 'D:\MemoirForge-WO004\build\app\outputs\apk\debug\app-debug.apk',
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    # M-06: path to a GGUF model for the post-install cancel probe. Empty (the
+    # default) skips the probe: the smoke APK on its own has no model, and a
+    # cancel without a loaded GGUF engine would measure the deterministic
+    # fallback, not the native abort.
+    [string]$Model = '',
+    # M-06: drive the real orb UI (Record -> Finish -> home) and record the
+    # STT teardown-to-IDLE wall time from logcat. Off by default: it needs a
+    # live mic turn on the Moto G.
+    [switch]$ProbeVoiceTeardown
 )
 $ErrorActionPreference = 'Stop'
 if ($Serial -ne 'ZT4222BMWN') { throw 'WO-004 device QA is pinned to Moto G serial ZT4222BMWN.' }
@@ -71,6 +80,106 @@ foreach ($page in $headings.Keys) {
     Invoke-Moto -Arguments @('pull',$remoteImage,(Join-Path $qa "$page.png")) | Write-Output
     Invoke-Moto -Arguments @('shell','rm',$remoteXml,$remoteImage) | Out-Null
 }
+# M-06 (Pack 9 abort SLA): GGUF cancel probe, post-install. Starts one
+# generation in BenchmarkActivity's cancel-only mode, cancels it, and asserts
+# the GGUF_CANCELLED fallback lands within 500 ms wall time. Runs only when
+# -Model supplies a GGUF file; otherwise the skip (with its reason) is
+# recorded in device-smoke.json, never faked.
+$cancelProbe = [ordered]@{
+    status = 'skipped'
+    reason = 'No GGUF model supplied (-Model); run scripts/wo003-benchmark.ps1 for the measured cancel.'
+}
+if ($Model -ne '') {
+    if (-not (Test-Path -LiteralPath $Model)) { throw "Cancel-probe model was not found at $Model" }
+    $remoteModel = '/sdcard/Android/data/com.sovereign.memoirforge/files/wo003-model.gguf'
+    $remoteProbe = '/sdcard/Android/data/com.sovereign.memoirforge/files/wo003-cancel-probe.json'
+    Invoke-Moto -Arguments @('shell','rm','-f',$remoteProbe) | Out-Null
+    Invoke-Moto -Arguments @('push',$Model,$remoteModel) | Write-Output
+    Invoke-Moto -Arguments @('shell','am','start','-W','-n','com.sovereign.memoirforge/.BenchmarkActivity',
+        '--es','memoirforge.benchmark.mode','cancel-only') | Write-Output
+    $probeDeadline = (Get-Date).AddMinutes(5)
+    $probeReady = $false
+    while ((Get-Date) -lt $probeDeadline -and -not $probeReady) {
+        # Direct adb call (not Invoke-Moto): `test -f` exits 1 while the file
+        # is absent, and Invoke-Moto throws on any non-zero exit.
+        & $adb -s $Serial shell test -f $remoteProbe | Out-Null
+        if ($LASTEXITCODE -eq 0) { $probeReady = $true }
+        else { Start-Sleep -Seconds 5 }
+    }
+    if (-not $probeReady) { throw 'The GGUF cancel probe did not write its JSON result before the deadline.' }
+    $probeLocal = Join-Path $qa 'cancel-probe.json'
+    Invoke-Moto -Arguments @('pull',$remoteProbe,$probeLocal) | Write-Output
+    $probe = Get-Content -LiteralPath $probeLocal -Raw | ConvertFrom-Json
+    if ($probe.PSObject.Properties.Name -contains 'error') { throw "The GGUF cancel probe failed on-device: $($probe.error)" }
+    if ($probe.cancel.fallback_reason -ne 'GGUF_CANCELLED') {
+        throw "Cancel probe did not land on the GGUF_CANCELLED fallback: $($probe.cancel.fallback_reason)"
+    }
+    if ($null -eq $probe.cancel.wall_ms -or $probe.cancel.wall_ms -ge 500) {
+        throw "Cancel probe wall time $($probe.cancel.wall_ms) ms breached the 500 ms abort SLA."
+    }
+    $cancelProbe = [ordered]@{
+        status = 'pass'; sla_ms = 500; wall_ms = $probe.cancel.wall_ms
+        fallback_reason = $probe.cancel.fallback_reason
+    }
+    Invoke-Moto -Arguments @('shell','rm','-f',$remoteModel,$remoteProbe) | Out-Null
+}
+
+# M-06: voice teardown probe (device-side only, recorded never asserted).
+# Drives the real orb UI — Record, Finish (starts the STT turn), then home
+# (MainActivity.onStop -> controller.onStop -> stopNow) — and reads the
+# "stopNow teardown took X ms" line VoiceOrbController logs from logcat into
+# device-smoke.json. A missing line, a missing button, or any UI surprise is
+# recorded as inconclusive and NEVER fails the run: this probe measures, it
+# does not gate. No JVM number is ever asserted here — the JVM fakes tear
+# down synchronously and would prove nothing. See
+# docs/qa/wo-004/voice-teardown-probe.md for the manual procedure.
+$voiceProbe = [ordered]@{
+    status = 'skipped'
+    reason = 'Pass -ProbeVoiceTeardown on the Moto G with mic permission granted to measure STT teardown.'
+}
+if ($ProbeVoiceTeardown) {
+    try {
+        Invoke-Moto -Arguments @('shell','pm','grant','com.sovereign.memoirforge','android.permission.RECORD_AUDIO') | Out-Null
+        Invoke-Moto -Arguments @('shell','am','start','-W','-a','android.intent.action.VIEW','-d','memoirforge://orb') | Out-Null
+        Start-Sleep -Seconds 2
+        $voiceXml = "/data/local/tmp/memoirforge_wo004_voice.xml"
+        Invoke-Moto -Arguments @('shell','uiautomator','dump',$voiceXml) | Out-Null
+        Invoke-Moto -Arguments @('pull',$voiceXml,(Join-Path $qa 'voice.xml')) | Out-Null
+        $voiceHierarchy = Get-Content -LiteralPath (Join-Path $qa 'voice.xml') -Raw -Encoding UTF8
+        function Get-NodeCenter {
+            param([string]$Xml, [string]$Text)
+            $m = [regex]::Match($Xml, 'text="' + [regex]::Escape($Text) + '"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+            if (-not $m.Success) { return $null }
+            return @( ([int]$m.Groups[1].Value + [int]$m.Groups[3].Value) / 2,
+                ([int]$m.Groups[2].Value + [int]$m.Groups[4].Value) / 2 )
+        }
+        $recordAt = Get-NodeCenter -Xml $voiceHierarchy -Text 'Record memory'
+        if ($null -eq $recordAt) { throw 'Voice probe: the Record memory button was not found.' }
+        Invoke-Moto -Arguments @('shell','input','tap',$recordAt[0],$recordAt[1]) | Out-Null
+        Start-Sleep -Seconds 3
+        Invoke-Moto -Arguments @('shell','uiautomator','dump',$voiceXml) | Out-Null
+        Invoke-Moto -Arguments @('pull',$voiceXml,(Join-Path $qa 'voice.xml')) | Out-Null
+        $voiceHierarchy = Get-Content -LiteralPath (Join-Path $qa 'voice.xml') -Raw -Encoding UTF8
+        $finishAt = Get-NodeCenter -Xml $voiceHierarchy -Text 'Finish turn'
+        if ($null -eq $finishAt) { throw 'Voice probe: the Finish turn button was not found.' }
+        Invoke-Moto -Arguments @('shell','input','tap',$finishAt[0],$finishAt[1]) | Out-Null
+        Invoke-Moto -Arguments @('shell','input','keyevent','3') | Out-Null
+        Start-Sleep -Seconds 2
+        $voiceLogs = & $adb -s $Serial logcat -d -s 'MemoirForgeVoice:I'
+        $teardown = $voiceLogs | Where-Object { $_ -match 'stopNow teardown took (\d+) ms' } | Select-Object -Last 1
+        if ($null -eq $teardown) { throw 'Voice probe: no stopNow teardown line in logcat.' }
+        $teardownMs = [regex]::Match($teardown, 'stopNow teardown took (\d+) ms').Groups[1].Value
+        $voiceProbe = [ordered]@{
+            status = 'recorded'
+            teardown_to_idle_ms = [int]$teardownMs
+            note = 'Teardown-to-IDLE wall time on the Moto G; meaningful as an STT-teardown number only when the home press landed during an active STT turn.'
+        }
+        Invoke-Moto -Arguments @('shell','rm',$voiceXml) | Out-Null
+    } catch {
+        $voiceProbe = [ordered]@{ status = 'inconclusive'; reason = $_.Exception.Message }
+    }
+}
+
 $pidText = (Invoke-Moto -Arguments @('shell','pidof','com.sovereign.memoirforge') | Out-String).Trim()
 $allLogs = Invoke-Moto -Arguments @('logcat','-d','-v','threadtime','-T',$start)
 $crashLogs = Invoke-Moto -Arguments @('logcat','-d','-b','crash','-v','threadtime','-T',$start)
@@ -99,6 +208,8 @@ $summary = [ordered]@{
     linkerErrors = @($appLogs | Where-Object { $_ -notmatch 'ApexCodecsLazy' -and $_ -match 'UnsatisfiedLinkError|dlopen failed|cannot locate symbol|CANNOT LINK EXECUTABLE' }).Count
     sqliteExceptions = @($appLogs | Where-Object { $_ -match 'SQLite\w*Exception|no such (table|module)|database disk image is malformed|SQLiteLog.*memoir' }).Count
     screenshots = @('orb.png','vault.png','manuscript.png','settings.png')
+    cancel_probe = $cancelProbe
+    voice_teardown_probe = $voiceProbe
     apkSha256 = (Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash.ToLowerInvariant()
     apkBytes = (Get-Item -LiteralPath $Apk).Length
 }

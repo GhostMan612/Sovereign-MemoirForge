@@ -3,6 +3,7 @@
 
 package com.sovereign.memoirforge.voice
 
+import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,10 +161,21 @@ class VoiceOrbController(
     }
 
     fun stopNow() {
+        // M-06 device-side timing probe: teardown-to-IDLE wall time, measured
+        // with the injected clock and recorded in logcat so the Moto G smoke
+        // run can read it (scripts/wo004-device-smoke.ps1 -ProbeVoiceTeardown).
+        // This is a device measurement, never a JVM assertion — the JVM
+        // fakes tear down synchronously and would prove nothing.
+        val startMs = clock()
         invalidateResources()
         machine.cancel()
         _state.value = _state.value.copy(orb = OrbState.IDLE, recording = false, handsFree = false,
             status = "Stopped. Completed clips and saved memories are kept.")
+        // android.util.Log throws ("Stub!") under the JVM suite, which drives
+        // stopNow() through VoiceOrbControllerTest — so the log call is
+        // guarded: on-device it lands in logcat for the smoke probe, in tests
+        // it is a no-op.
+        runCatching { Log.i("MemoirForgeVoice", "stopNow teardown took ${clock() - startMs} ms") }
     }
 
     fun onStop() {

@@ -68,6 +68,7 @@
     "model_load_count": 1
   },
   "cancel": {
+    "sla_ms": 500,
     "wall_ms": 168,
     "returned_action": "ListenMore",
     "last_turn_engine": "DETERMINISTIC",
