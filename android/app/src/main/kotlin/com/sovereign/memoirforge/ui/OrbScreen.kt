@@ -66,8 +66,18 @@ fun OrbScreen(
     val listenSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_orb_listen_start, 1) }
     val probeSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_orb_probe_chime, 1) }
     val savedSoundId = remember(soundPool) { soundPool.load(context, com.sovereign.memoirforge.R.raw.sfx_scene_saved, 1) }
-    DisposableEffect(soundPool) {
-        onDispose { soundPool.release() }
+    // m-11: the pool is owned by OrbSoundEffects, which tracks async load
+    // completion and only plays loaded samples (logging a warning on a 0
+    // return) instead of silently dropping the first cue after composition.
+    val soundEffects = remember(soundPool) {
+        OrbSoundEffects(soundPool, mapOf(
+            OrbAudioCue.MIC_LISTEN_START to listenSoundId,
+            OrbAudioCue.SPOKEN_PROBE_START to probeSoundId,
+            OrbAudioCue.SCENE_SAVED to savedSoundId
+        ))
+    }
+    DisposableEffect(soundEffects) {
+        onDispose { soundEffects.release() }
     }
     LaunchedEffect(voice.orb) {
         if (voice.orb in setOf(OrbState.LISTENING, OrbState.SPEAKING, OrbState.DISTILL))
@@ -75,12 +85,7 @@ fun OrbScreen(
     }
     LaunchedEffect(audioCues) {
         audioCues.collect { cue ->
-            val soundId = when (cue) {
-                OrbAudioCue.MIC_LISTEN_START -> listenSoundId
-                OrbAudioCue.SPOKEN_PROBE_START -> probeSoundId
-                OrbAudioCue.SCENE_SAVED -> savedSoundId
-            }
-            runCatching { soundPool.play(soundId, 0.45f, 0.45f, 1, 0, 1f) }
+            runCatching { soundEffects.play(cue) }
         }
     }
     val idle = !state.loading && state.orb == OrbState.IDLE
