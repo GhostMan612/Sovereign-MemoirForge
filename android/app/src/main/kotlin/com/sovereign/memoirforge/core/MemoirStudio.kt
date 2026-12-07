@@ -129,6 +129,10 @@ class MemoirStudio(
     suspend fun importModel(open: () -> InputStream?) = operation(refreshVault = false) {
         check(machine.state.value == OrbState.IDLE) { "Finish the current turn before importing a model" }
         val manager = models ?: error("Private model storage is unavailable")
+        // m-09: the free-space pre-flight runs BEFORE the SAF stream is opened,
+        // so a full disk is reported before the copy starts instead of dying
+        // mid-copy with a raw disk-full IOException. import() re-checks inside.
+        manager.requireFreeSpace()
         val installed = (open() ?: error("Cannot open the selected GGUF file")).use { manager.import(it) }
         val tier = HardwareGate.resolveTier(conditions.capabilities())
         engine.loadModel(installed.file.absolutePath, minOf(tier.contextTokens, 2048),

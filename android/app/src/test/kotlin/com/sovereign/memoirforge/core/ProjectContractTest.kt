@@ -119,6 +119,23 @@ class ProjectContractTest {
         paths.forEach { path -> assertTrue(path, File(repositoryRoot, path).isFile) }
     }
 
+    @Test fun gradleFilesRejectFfmpegKitAndGplBuilds() {
+        // m-13: MemoirForge is MIT and ships no FFmpeg. A GPL FFmpegKit build
+        // would force a whole-app relicense to GPLv3 (Glenn's call), so the
+        // guard fails the suite the moment ffmpeg_kit or a GPL flag appears in
+        // any Gradle file. The META-INF/LGPL2.1 packaging exclusion is not a
+        // dependency and must not trip this guard.
+        val gradleFiles = repositoryRoot.walkTopDown().onEnter {
+            it.name !in setOf(".git", ".gradle", "build", "out", "__pycache__")
+        }.filter { it.isFile && (it.extension == "kts" || it.name.endsWith(".gradle")) }.toList()
+        assertTrue(gradleFiles.isNotEmpty())
+        val forbidden = Regex("ffmpeg_?kit|gpl:\\s*true", RegexOption.IGNORE_CASE)
+        gradleFiles.forEach { file ->
+            assertFalse("${file.path} must not adopt FFmpegKit or a GPL build",
+                forbidden.containsMatchIn(file.readText()))
+        }
+    }
+
     @Test fun deepLinkValidationPrecedesAudioStopAndTrimMemoryUnloads() {
         val activity = File(
             repositoryRoot,

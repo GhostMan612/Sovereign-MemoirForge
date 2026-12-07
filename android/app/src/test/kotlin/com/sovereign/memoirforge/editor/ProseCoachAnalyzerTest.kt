@@ -40,6 +40,21 @@ class ProseCoachAnalyzerTest {
         }
     }
 
+    @Test fun coOccurringWeakVerbStillOffersChipsWhileVagueHitsOfferNone() {
+        // m-17: the category-scoping half. The original test would still pass
+        // if suggestionsFor() returned emptyList() unconditionally (global
+        // suppression); this pins the co-occurrence: a WEAK_VERB hit in the
+        // same text as VAGUE_ANCHOR / ABSTRACT_SUMMARY hits still offers chips.
+        val hits = analyzer.analyze("Back then it was crazy and we went to the garage.")
+        assertTrue(hits.any { it.category == "VAGUE_ANCHOR" })
+        assertTrue(hits.any { it.category == "ABSTRACT_SUMMARY" })
+        val weakVerb = hits.single { it.category == "WEAK_VERB" }
+        assertEquals("went to", weakVerb.phrase)
+        assertTrue(weakVerb.suggestions.isNotEmpty())
+        hits.filter { it.category == "VAGUE_ANCHOR" || it.category == "ABSTRACT_SUMMARY" }
+            .forEach { assertTrue("No word-replacement chips for ${it.category}", it.suggestions.isEmpty()) }
+    }
+
     @Test fun abstractAndVagueHitsOfferNoWordReplacementChips() {
         val hits = analyzer.analyze("Back then it was crazy and i was scared.")
         assertTrue(hits.isNotEmpty())

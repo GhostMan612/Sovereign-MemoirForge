@@ -48,3 +48,23 @@ When distilling a session into a `scenes` draft (or editing manually):
 - **Phase 3 (`WO-003`, Complete):** Native GGUF `llama.cpp` JNI integration, static KV-prefix benchmarks on Moto G (2025), and full lexical pack import. Native distillation extracts title/open loops only; scene prose remains deterministic and voice-preserving.
 - **Phase 4 (`WO-004`, Complete):** Entity/timeline graph UI, contradiction & `open_loops` radar, Pseudonym Vault Markdown export, and UX restraint pass.
 - **Phase 5 (`WO-005`, Complete):** Hostile read-only audit (WO-005A), CI gate, and green-light remediation (WO-005B).
+
+## 6. Media / FFmpeg licensing
+
+MemoirForge ships no FFmpeg. There is no `ffmpeg` / `FFmpegKit` surface in
+`android/` or any Gradle file, and no native audio processing beyond
+llama.cpp (GGUF inference) and `MediaCodec` decode. That absence is
+deliberate, and the rule for the day it stops being true is recorded here so
+it is a decision, not a discovery at release:
+
+- If FFmpegKit is ever adopted, it must be the **LGPL build** with H.264
+  offloaded to `MediaCodec`. Verify no `--enable-gpl` in the build
+  configuration: bundling a GPL build (e.g. `full+gpl` with libx264) would
+  trigger GPLv3 across the whole app.
+- A GPL build requires a deliberate relicense of MemoirForge to GPLv3.
+  MemoirForge is MIT-licensed today, so that relicense is **Glenn's call** —
+  it is not made by adopting the dependency.
+- The rule is enforced, not just written: `ProjectContractTest`
+  fails the JVM suite if `ffmpeg_kit` or `gpl: true` appears in any Gradle
+  file. (The `META-INF/LGPL2.1` packaging exclusion is unrelated and does
+  not trip the guard.)

@@ -82,6 +82,40 @@ class ModelStorageManagerTest {
         assertFalse(manager.verifyHash(installed))
     }
 
+    @Test fun lowFreeSpaceRejectsImportBeforeAnyByteIsWritten() {
+        val directory = File(temporary.root, "models")
+        val bytes = sample()
+        val manager = ModelStorageManager(directory, freeBytes = { 0L })
+        val failure = runCatching {
+            manager.import(ByteArrayInputStream(bytes), spec(bytes))
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertTrue(failure!!.message!!.contains("Not enough free space"))
+        // The message names the required bytes (2× the model size).
+        assertTrue(failure.message!!.contains((bytes.size.toLong() * 2).toString()))
+        assertFalse(File(directory, "test.gguf.import").exists())
+        assertFalse(File(directory, "test.gguf").exists())
+    }
+
+    @Test fun justBelowTwiceModelSizeRejectsImport() {
+        val directory = File(temporary.root, "models")
+        val bytes = sample()
+        val manager = ModelStorageManager(directory, freeBytes = { bytes.size.toLong() * 2 - 1 })
+        assertTrue(runCatching {
+            manager.import(ByteArrayInputStream(bytes), spec(bytes))
+        }.isFailure)
+        assertFalse(File(directory, "test.gguf.import").exists())
+    }
+
+    @Test fun exactlyTwiceModelSizePassesThePreflight() {
+        val directory = File(temporary.root, "models")
+        val bytes = sample()
+        val manager = ModelStorageManager(directory, freeBytes = { bytes.size.toLong() * 2 })
+        val installed = manager.import(ByteArrayInputStream(bytes), spec(bytes))
+        assertEquals(bytes.size.toLong(), installed.file.length())
+        assertTrue(manager.installed(spec(bytes)) != null)
+    }
+
     @Test fun installedRequiresSidecarAndManagedPathIsCanonical() {
         val directory = File(temporary.root, "models")
         val manager = ModelStorageManager(directory)

@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    // m-19: coverage reporting (Kover), NON-gating by design — no thresholds,
+    // no verification bound to `check`. Reports per-variant line/branch
+    // coverage; promote to a per-module ratchet only after a baseline run.
+    // Run on demand: ./gradlew koverXmlReportDebug (or koverHtmlReportDebug).
+    id("org.jetbrains.kotlinx.kover")
 }
 
 val referenceAssets = tasks.register<Sync>("syncReferenceAssets") {
@@ -15,7 +20,7 @@ android {
     namespace = "com.sovereign.memoirforge"
     compileSdk = 35
     ndkVersion = "27.0.12077973"
-    buildToolsVersion = "34.0.0"
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.sovereign.memoirforge"
@@ -56,6 +61,15 @@ android {
 }
 
 tasks.named("preBuild") { dependsOn(referenceAssets) }
+
+// m-19: the coverage report rides along with the unit-test task so every CI
+// run produces a baseline (build/reports/kover/). It never gates anything.
+// matching/configureEach (not tasks.named): AGP creates testDebugUnitTest
+// after this script is evaluated, so an eager lookup fails configuration
+// with "Task with name 'testDebugUnitTest' not found".
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+    finalizedBy("koverXmlReportDebug")
+}
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))

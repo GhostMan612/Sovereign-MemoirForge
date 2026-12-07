@@ -76,7 +76,11 @@ data class InstalledModel(
     val sha256: String
 )
 
-class ModelStorageManager(private val directory: File) {
+class ModelStorageManager(
+    private val directory: File,
+    /** Bytes free in [directory], injectable so tests can fake a full disk. Defaults to the real usable space. */
+    private val freeBytes: () -> Long = { directory.usableSpace }
+) {
     init {
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create the private model directory" }
     }
@@ -96,9 +100,33 @@ class ModelStorageManager(private val directory: File) {
         return candidate
     }
 
+    /**
+     * Pre-import free-space gate (m-09). The disk gate in HardwareGate.canLoadModel
+     * runs only at engine load, after the copy; without this check an import on a
+     * nearly-full disk streams for minutes and then dies with a raw disk-full
+     * IOException. This runs before the SAF stream is opened (see
+     * MemoirStudio.importModel) and before any byte is written here.
+     *
+     * The rule is Pack 7's stricter 2× model bytes. The Local AI book says 1.5×;
+     * the two books disagree and Glenn has not called it — 2× fails safe, and the
+     * multiplier is a named constant (REQUIRED_FREE_SPACE_MULTIPLIER) so Glenn
+     * can adjust it to 1.5× with a one-line change. Do NOT present 2× as Glenn's
+     * decision; it is the audit's recommendation, recorded here.
+     */
+    fun requireFreeSpace(spec: ApprovedModel = ModelCatalog.default) {
+        val required = spec.sizeBytes * REQUIRED_FREE_SPACE_MULTIPLIER
+        val free = freeBytes()
+        check(free >= required) {
+            "Not enough free space to import ${spec.displayName}: requires $required bytes free " +
+                "(${REQUIRED_FREE_SPACE_MULTIPLIER}× the ${spec.sizeBytes}-byte model), " +
+                "but only $free bytes are available. Free space and try again."
+        }
+    }
+
     fun import(source: InputStream, spec: ApprovedModel = ModelCatalog.default): InstalledModel {
         require(spec.sizeBytes in 1..MAX_MODEL_BYTES) { "The approved model size exceeds compact storage" }
         require(spec.sha256.matches(Regex("[0-9a-f]{64}"))) { "The approved model needs a lowercase SHA-256" }
+        requireFreeSpace(spec)
         val target = File(directory, spec.fileName)
         val staging = File(directory, spec.fileName + ".import")
         staging.delete()
@@ -192,6 +220,13 @@ class ModelStorageManager(private val directory: File) {
 
     companion object {
         const val MAX_MODEL_BYTES = 1_100_000_000L
+        /**
+         * Pre-import free-space multiplier (m-09): the import refuses unless
+         * [freeBytes] is at least this many times the model size. Pack 7 says
+         * 2×; the Local AI book says 1.5×. Glenn-adjustable: change this one
+         * constant (and the [requireFreeSpace] message above stays accurate).
+         */
+        const val REQUIRED_FREE_SPACE_MULTIPLIER = 2L
         private val GGUF_MAGIC = byteArrayOf('G'.code.toByte(), 'G'.code.toByte(), 'U'.code.toByte(), 'F'.code.toByte())
     }
 }
