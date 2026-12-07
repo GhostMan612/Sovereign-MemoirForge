@@ -113,7 +113,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
             }
             for (command in commands) {
                 val orb = voiceController.state.value.orb
-                if (orb == OrbState.IDLE) {
+                if (CommandGate.shouldRun(orb)) {
                     withContext(Dispatchers.IO) { command.action.invoke(opened) }
                 } else {
                     CommandGate.busyHint(orb)?.let { _busyHints.tryEmit(it) }
@@ -158,32 +158,26 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
     fun migrateAllLegacy() { run { migrateAllLegacy() } }
     // P2 (R-04/R-06): the export is rendered and verified into an app-cache staging
-    // file before the SAF stream is even opened, then stream-copied in bounded chunks.
-    // The two failure kinds stay distinct: failing to open the destination reports
-    // "Cannot open the selected export file" (nothing was written), while a failure
-    // mid-copy is reworded by the studio as "Export did not complete — the file may
-    // be incomplete" and the fresh document is best-effort deleted so no partial
-    // file is left behind for the user to trust. That cleanup runs only when
-    // newlyCreated — a pre-existing file the user chose to replace is never deleted.
-    // The URI always comes from CreateDocument in this app, so callers pass true.
+    // file before the SAF stream is even opened, then stream-copied in bounded chunks
+    // by ExportWriter (M-09: the SAF copy is an injectable seam, JVM-testable with
+    // a fake OutputStream). The two failure kinds stay distinct: failing to open
+    // the destination reports "Cannot open the selected export file" (nothing was
+    // written), while a failure mid-copy is reworded by the studio as "Export did
+    // not complete — the file may be incomplete" and the fresh document is
+    // best-effort deleted so no partial file is left behind for the user to trust.
+    // That cleanup runs only when newlyCreated — a pre-existing file the user chose
+    // to replace is never deleted. The URI always comes from CreateDocument in this
+    // app, so callers pass true.
     fun export(request: MemoirExportRequest, uri: Uri, newlyCreated: Boolean = true) {
         val application = getApplication<Application>()
         val resolver = application.contentResolver
         val cacheDir = application.cacheDir
+        val writer = ExportWriter(
+            openStream = { resolver.openOutputStream(uri) },
+            deleteDestination = { DocumentsContract.deleteDocument(resolver, uri) }
+        )
         run {
-            writeExport(request, cacheDir) { staged ->
-                val stream = resolver.openOutputStream(uri)
-                    ?: error("Cannot open the selected export file")
-                try {
-                    stream.use { out ->
-                        staged.inputStream().use { input -> input.copyTo(out, 8192) }
-                    }
-                } catch (failure: Exception) {
-                    if (failure is CancellationException) throw failure
-                    if (newlyCreated) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-                    throw failure
-                }
-            }
+            writeExport(request, cacheDir) { staged -> writer.copy(staged, newlyCreated) }
         }
     }
     /**
@@ -285,6 +279,16 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
 }
 
 internal object CommandGate {
+    /**
+     * The command-loop gate decision, extracted as a testable function (M-09).
+     * The loop in MemoirViewModel.runSession runs a command only when this is
+     * true; otherwise it emits busyHint(orb) on _busyHints and performs no
+     * write. A Robolectric MemoirViewModel test is still the only way to drive
+     * the loop itself on the JVM (AndroidViewModel needs an Application);
+     * this pins the decision the loop applies, for every OrbState.
+     */
+    fun shouldRun(orb: OrbState): Boolean = orb == OrbState.IDLE
+
     fun busyHint(orb: OrbState): String? =
         if (orb == OrbState.IDLE) null else "Voice Orb is busy — tap Stop to interrupt"
 }
