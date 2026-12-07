@@ -57,9 +57,9 @@ class SharedGgufStore(
     private val resolver = appContext.contentResolver
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** True when the persisted SAF grant is still held (or a test folder is set). */
+    /** True when the persisted SAF grant is still held (or a test tree is set). */
     fun hasGrant(): Boolean {
-        if (testFolder != null) return true
+        if (testTree != null) return true
         val uri = storedTreeUri() ?: return false
         return resolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
