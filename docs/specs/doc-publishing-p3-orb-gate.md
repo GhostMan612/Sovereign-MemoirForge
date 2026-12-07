@@ -1,48 +1,121 @@
-# Spec: doc-publishing P3 — orb-gate shapes for export (R-05), plus P6–P11 stubs
+# Spec: doc-publishing P3 — orb-gate shapes for export (R-05)
 
 - **Status:** spec only — no code. Decision required from Glenn before any build.
 - **Audit:** `~/workspace/sovereign-memoirforge-docs/audit-2026-12-05/offline-doc-publishing-audit-2026-12-05.md`
-  §6 plans P3, P6–P11; findings R-05 (P3), R-01/R-07/R-09 (P6), R-02 (P7),
-  R-10 (P8), R-11 (P9), R-03/R-13/R-14/R-15 (P10), R-08/R-22 (P11).
-- **Base verified:** main `2841657` (code identical to the audit base for every file cited).
+  §3 R-05, §5 EX-02, §6 plan P3.
+- **Base verified:** main `13e67e9` (PR #19 merged; zero open PRs/issues). Round-1 stub
+  (PR #12, base `2841657`) re-verified and updated below — line numbers moved and
+  R-04/R-06 have since closed (see §"What changed since the round-1 stub").
+- **Decision it waits on:** **EX-02 fix shape (Glenn's)** — exempt export from the
+  orb-IDLE gate (Shape A, audit-recommended) vs. disable the export button while the
+  orb is busy (Shape B). Do not build either shape without his call.
+- **Companion specs (same round, same audit):** P6 `doc-publishing-p6-canonical-ast.md`,
+  P7 `doc-publishing-p7-pdf-exporter.md`, P8 `doc-publishing-p8-epub-exporter.md`,
+  P9 `doc-publishing-p9-docx-exporter.md`, P10 `doc-publishing-p10-book-identity.md`,
+  P11 `doc-publishing-p11-figure-support.md`.
 
-## Correction this spec records
+## Re-verification on main `13e67e9` — R-05 still open
 
-WO-006 did **not** close R-05. Verified in code at this base: `ui/MemoirViewModel.kt:83-91`
-consumes every command unconditionally and executes it only `if (orb == OrbState.IDLE)`
-(`:85`); otherwise the command is dropped with only a busy hint, no error, no retry.
-`MemoirViewModel.export()` (`:104-115`) goes through `run {}` (`:99`), so the reachable
-sequence is still: user taps "Choose file and export Markdown"
-(`ui/ManuscriptScreen.kt:320-321`, gated only on `!state.loading`) → picks a destination
-in the SAF picker → `MainActivity.kt:77-78` clears `hasPendingExport` and calls
-`model.export(request, uri)` → the command is silently swallowed if the orb is not IDLE →
-no file is created, no error banner appears, and there is nothing to retry. R-04
-(non-atomic SAF write) is likewise still open and is being built separately
-(PR #11, plan P2); the orb-gate decision below is independent of the write mechanics.
+WO-006 did **not** close R-05, and neither did any round-1 PR. Verified in code at
+this base:
+
+- `ui/MemoirViewModel.kt:114-120` — the command loop still consumes every command
+  unconditionally and executes it only `if (orb == OrbState.IDLE)` (`:116`); otherwise
+  the command is dropped with only a busy hint (`CommandGate.busyHint`, `:119`,
+  defined `:288-289`), no error, no retry, no queue.
+- `ui/MemoirViewModel.kt:144` — `fun run(action: ...)` sends every action through that
+  channel (`Command`, `:38`; `Channel.UNLIMITED`, `:39`).
+- `ui/MemoirViewModel.kt:169-190` — `export(request, uri, newlyCreated = true)` still
+  goes through `run { ... }`, so the reachable sequence is unchanged: user taps
+  "Choose file and export Markdown" (`ui/ManuscriptScreen.kt:317-324`, gated only on
+  `enabled = !state.loading`, `:322`) → picks a destination in the SAF picker →
+  `MainActivity.kt:74-87` clears `hasPendingExport` (`:85`) and calls
+  `model.export(request, uri, newlyCreated = true)` (`:86`) → the command is silently
+  swallowed if the orb is not IDLE → no file is created, no error banner appears, and
+  there is nothing to retry.
+- The button's `state` is `StudioState`, whose `orb` field (`core/MemoirStudio.kt:44`,
+  default `OrbState.IDLE`) is kept in sync with the voice controller by the `combine`
+  collector in `runSession` (`ui/MemoirViewModel.kt:111`) — so Shape B can read the orb
+  state from the state the screen already receives; no new plumbing is needed for it.
+
+## What changed since the round-1 stub (base `2841657` → `13e67e9`)
+
+1. **R-04 and R-06 are CLOSED** (PR #11, `264cb12`, plan P2). The stub's note that
+   "R-04 … is being built separately (PR #11, plan P2)" is stale. The export path the
+   P3 shapes touch is now the staged one:
+   - `core/MemoirStudio.kt:470-491` — `writeExport(request, cacheDir, write)` renders
+     to an app-cache staging file (`stageExport`, `:523-545`: `cacheDir/export-<uuid>.tmp`,
+     `fd.sync()`, trailing-newline + byte-count + SHA-256 verification), then delivers
+     it; render-phase and write-phase failures are distinguished (`deliverStaged`,
+     `:547-556`, throws `ExportWriteException`, `:67`, "Export did not complete — the
+     file may be incomplete. Please export again.").
+   - `ui/MemoirViewModel.kt:169-190` — `export()` now takes `newlyCreated: Boolean = true`
+     and stream-copies the staged file into the SAF stream in 8 KB chunks
+     (`copyTo(out, 8192)`), best-effort `DocumentsContract.deleteDocument` on mid-copy
+     failure **only when `newlyCreated`** (a pre-existing file the user chose to replace
+     is never deleted). `MainActivity.kt:86` passes `newlyCreated = true`.
+   - Consequence for P3: the hazard that remains is **purely the pre-render silent
+     drop**. The partial-file / never-told hazards (R-04/R-06) are gone, so neither
+     shape needs to touch staging, verification, or failure wording — both shapes are
+     strictly about whether the export command reaches `writeExport` at all.
+2. **New in-repo precedent for Shape A:** `ui/MemoirViewModel.kt:196-215` —
+   `exportBackup(uri)` **bypasses the orb command gate on purpose** (comment cites the
+   BR-18 residual: a busy orb must not drop the user's only off-device copy). It
+   launches directly on `viewModelScope.launch(Dispatchers.IO)` instead of `run {}`.
+   Shape A is therefore no longer a novel pattern in this file — it extends a
+   precedent Glenn's program already accepted for the backup export. (Caveat, see
+   Shape A §A1 vs §A2: the backup path sets `_state` directly and does not go through
+   `MemoirStudio.operation`; the Markdown export **must** keep its `operation()` path
+   for error surfacing and the success reply, so the implementer must not copy the
+   backup shape wholesale.)
+3. **Line numbers moved** (all stub citations updated in this file): loop `83-91` →
+   `114-120`; `run` `:99` → `:144`; `export` `:104-115` → `:169-190`; `busyHint`
+   `:150-152` → `:288-289`; export button `:317-321` → `:317-324`; `MainActivity`
+   pending fields `:55-60` → `:53-60`, picker `:67-79` → `:74-87`.
+4. **Unchanged:** the SAF picker contract (`CreateDocument("text/markdown")`,
+   `MainActivity.kt:75`), the pending-request `rememberSaveable` fields
+   (`MainActivity.kt:53-60`), and the "request was lost" guard (`:87`, verified clean
+   in audit §4).
 
 ## P3 — orb-gate exemption for export (R-05)
 
 ### The decision (Glenn's — do not build either shape without his call)
 
 **Shape A (recommended by the audit): exempt export from the orb gate.**
-Export touches only `memoir.snapshot()` (`core/MemoirStudio.kt:246-250`) and holds no
-orb state, so it need not be orb-gated at all. Split the command channel into
-orb-gated vs. ungated commands, or exempt `writeExport` specifically: in
-`ui/MemoirViewModel.kt`, the `for (command in commands)` loop (`:83-91`) executes
-export commands unconditionally (still on `Dispatchers.IO`, still through
-`MemoirStudio.operation`, still surfacing errors in `state.error`), while every other
-`run {}` command keeps the current IDLE-only behaviour. The export button in
-`ui/ManuscriptScreen.kt:320-321` is unchanged.
+Export touches only `memoir.snapshot()` — read-only against the vault
+(`core/MemoirStudio.kt:470-491`, `snapshot()` at `data/MemoirDatabase.kt:359-360`) —
+and holds no orb state, so it need not be orb-gated at all. Two implementation
+variants, both within Shape A; **A1 is recommended**:
+
+- **A1 (recommended): gate flag on the command.** Add a `gated: Boolean = true` field
+  to the private `Command` data class (`ui/MemoirViewModel.kt:38`) and a matching
+  parameter on `run()` (`:144`, default `true` so every existing caller is unchanged).
+  The loop (`:114-120`) becomes: execute unconditionally when `!command.gated`, else
+  keep the current IDLE-only behaviour. `export()` (`:169-190`) calls
+  `run(gated = false) { ... }`. Everything else — `Dispatchers.IO` execution,
+  `MemoirStudio.operation` error surfacing, the success reply, staging/verification —
+  is untouched. Smallest diff; keeps the one error path.
+- **A2 (acceptable alternative): launch like `exportBackup`.** `export()` launches
+  directly on `viewModelScope.launch(Dispatchers.IO)` (the `:196-215` precedent)
+  instead of `run {}`. Only acceptable if the body still delegates to
+  `MemoirStudio.writeExport` (so `operation()` still owns error state and the
+  "Exported …" reply) — do **not** replicate `exportBackup`'s direct `_state`
+  writes, which would fork the export error path in two.
+
+The export button in `ui/ManuscriptScreen.kt:317-324` is unchanged under Shape A.
 
 **Shape B: disable the export button while the orb is busy.**
-In `ui/ManuscriptScreen.kt:320`, change `enabled = !state.loading` to also require the
-orb to be IDLE (the screen already receives `state: StudioState`, whose `orb` field is
-kept in sync with the voice controller by `MemoirViewModel.kt:78-82`), with a caption
-explaining why it is disabled ("Voice Orb is busy — tap Stop to interrupt", reusing
-`CommandGate.busyHint`, `MemoirViewModel.kt:150-152`). No `MemoirViewModel.kt` change.
+In `ui/ManuscriptScreen.kt:322`, change `enabled = !state.loading` to also require the
+orb to be IDLE (`state.orb == OrbState.IDLE` — `state` is the `StudioState` the screen
+already receives; `orb` is `core/MemoirStudio.kt:44`, synced at
+`ui/MemoirViewModel.kt:111`), with a caption explaining why it is disabled
+("Voice Orb is busy — tap Stop to interrupt", reusing `CommandGate.busyHint`,
+`ui/MemoirViewModel.kt:288-289`). No `MemoirViewModel.kt` change.
 This is a one-line-class change, but it leaves the silent-drop hazard in place for
 every other `run {}` command — a dropped `importModel`, `distill`, or `submit` still
-vanishes with only a snackbar hint.
+vanishes with only a snackbar hint. It also leaves the race where the orb leaves IDLE
+between the tap and the command's execution (picker round-trip); the button can only
+gate the tap, not the delivery.
 
 ### Acceptance criteria (either shape)
 
@@ -53,124 +126,38 @@ vanishes with only a snackbar hint.
    surfaces an error in `state.error` (or, for shape B, is uninvocable by construction).
 3. No other `run {}` command changes behaviour under the chosen shape (shape A: only
    export is exempted; shape B: only the export button gains gating).
-4. Tests: a ViewModel test driving `export()` while the orb is `SPEAKING` asserting
-   the write still happens (shape A) or the button is disabled with a reason
-   (shape B); a regression test that a dropped command surfaces an error instead
-   of vanishing.
+4. The staged-write guarantees from P2 are unchanged: staging file verified before the
+   first SAF byte, mid-copy failure still deletes a newly created partial file, a
+   pre-existing replaced file is never deleted.
+5. Tests (from the audit plan, unchanged):
+   - A ViewModel test driving `export()` while the orb is `SPEAKING` asserting the
+     write still happens (shape A) or the button is disabled with a reason (shape B).
+   - A regression test that a dropped command surfaces an error instead of vanishing.
+   - Existing export tests stay green (golden fixture
+     `android/app/src/test/kotlin/com/sovereign/memoirforge/editor/MemoirExporterGoldenTest.kt`,
+     streaming test `MemoirExporterStreamingTest.kt`).
 
-### Exact file sites
+### Exact file sites (main `13e67e9`)
 
-- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/MemoirViewModel.kt:83-91`
-  (command loop + IDLE gate), `:99` (`run`), `:104-115` (`export`),
-  `:150-152` (`CommandGate.busyHint`).
-- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/ManuscriptScreen.kt:317-321`
-  (export request construction + button).
-- `android/app/src/main/kotlin/com/sovereign/memoirforge/MainActivity.kt:55-60`
-  (pending-export `rememberSaveable` fields), `:67-79` (SAF picker + pending consumption).
-- `android/app/src/main/kotlin/com/sovereign/memoirforge/core/MemoirStudio.kt:246-250`
-  (`writeExport` — read-only against `memoir.snapshot()`).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/MemoirViewModel.kt:38-39`
+  (`Command`, channel), `:111` (orb sync), `:114-120` (command loop + IDLE gate),
+  `:144` (`run`), `:169-190` (`export`), `:196-215` (`exportBackup` bypass precedent),
+  `:288-289` (`CommandGate.busyHint`).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/ManuscriptScreen.kt:317-324`
+  (export request construction + button; `enabled = !state.loading` at `:322`).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/MainActivity.kt:53-60`
+  (pending-export `rememberSaveable` fields), `:74-87` (SAF picker + pending consumption;
+  `model.export(request, uri, newlyCreated = true)` at `:86`).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/core/MemoirStudio.kt:44`
+  (`StudioState.orb`), `:470-491` (`writeExport` — read-only against
+  `memoir.snapshot()`), `:523-556` (staging + write/read failure distinction).
 
-## P6 — canonical AST + builder (R-01, R-07, R-09) — gated on D1
+### Non-goals
 
-One paragraph: introduce `editor/CanonicalAst.kt` (`sealed interface DocBlock` with
-`ChapterHeading(number, title, anchorId)`, `Paragraph(runs, style)`, `BlockQuote(text,
-attribution)`, `Figure(assetPath, caption, altText)`, `SceneBreak`; `TextRun`;
-`ParaStyle`; `Manuscript(title, author, lang, blocks)`) and
-`editor/ManuscriptBuilder.kt` (`VaultSnapshot + MemoirExportRequest → Manuscript`,
-respecting `chapterId` scope and unbound-scenes-only-on-full-export, chapter number =
-`orderIndex` position, `anchorId` = slug of `chapter-<id>`), including the small
-dependency-free inline parser for an explicit subset (`**bold**`, `*italic*`,
-`` `code` ``, escaped literals) applied after pseudonym substitution, the appendix
-sources mapped to `BlockQuote`, and `SceneBreak` inserted between consecutive scenes.
-Re-express the Markdown renderer as one `Manuscript → String` renderer keeping current
-output byte-identical as the regression gate (the P1 golden fixture is the gate).
-Acceptance: golden-fixture unit test asserting the exact `DocBlock` sequence;
-existing `MemoirExporterTest` stays green byte-for-byte; parser tests for
-nested/adjacent runs, unmatched `*` left literal, and pseudonym-substituted names
-inside bold runs.
-
-## P7 — PDF exporter (R-02, PDF half) — gated on D1
-
-One paragraph: new `editor/PdfMemoirExporter.kt` (`Manuscript → (bytes, pageCount)` on
-`Dispatchers.IO`, handbook §4 loop: 6×9" / 432×648 pt, 54 pt margins, `StaticLayout`
-line spacing 1.35×, `finishPage()` before the next page, `close()` in `finally`),
-per-block layout (heading lookahead, `SceneBreak` as vertical space/ornament,
-`BlockQuote` indented + italic), odd/even mirrored gutters, footer page numbers, PDF
-outline entries per chapter, `/Title`/`/Author` from `Manuscript` metadata (R-03);
-plus `editor/PrintPageModel.kt` (trim-size enum, default 6×9", margin/gutter table
-keyed by page count — verify against the live KDP margins page first, do not copy the
-book's gutter breakpoints verbatim) and `editor/CoverCalculator.kt` (`kdp_cover_inches()`
-including the two omitted calipers: standard color 0.002252", groundwood 0.00235").
-Acceptance: golden-manuscript pagination test asserting exact page count; spine-width
-table test for all five stocks at 80/150/300/500 pp; spine-text eligibility boundary
-tests at 79/80 and 47/48 pp; no heading as the last line of a page.
-
-## P8 — EPUB exporter (R-10) — gated on D1
-
-One paragraph: new `editor/EpubMemoirExporter.kt`, a pure-`java.util.zip` writer in
-handbook §6 order: `mimetype` (entry #0, `ZIP_STORED`, exactly 20 bytes
-`application/epub+zip`, `CRC32`/size/`compressedSize` set before `putNextEntry()`) →
-`META-INF/container.xml` → `EPUB/package.opf` (manifest lists every file under `EPUB/`,
-spine = chapter order, `dcterms:modified` UTC now, `dc:creator`/`dc:language` from R-03,
-`dc:identifier urn:uuid:<random>`) → `EPUB/nav.xhtml` (TOC + landmarks) →
-`EPUB/chNN.xhtml` per chapter (strict XHTML5: self-closed voids, `&amp;` escaping,
-control-char strip) + one small relative-`em` stylesheet, no fixed colours.
-Acceptance: OCF-order unit test exactly as the handbook's Pack 9 prompt prescribes;
-manifest/spine completeness test (every `EPUB/` entry listed, spine order = chapter
-order); malformed-input test (verbatim text containing `&`, `<`, control chars, emoji)
-produces well-formed XHTML.
-
-## P9 — DOCX exporter (R-11) — gated on D1
-
-One paragraph: new `editor/DocxMemoirExporter.kt`, a dependency-free pure-ZIP writer
-(no Apache POI) emitting the 5-part minimum (`[Content_Types].xml`, `_rels/.rels`,
-`word/_rels/document.xml.rels`, `word/styles.xml`, `word/document.xml`); `styles.xml`
-defines `Normal`, `Heading1`, `Heading2`, `Heading3`, `Quote`; every paragraph carries
-`w:pStyle`; every `<w:t>` carries `xml:space="preserve"`; chapter headings get
-`pageBreakBefore`; `<w:sectPr>` sets 8640×12960 twips (6×9"); shared sanitiser (with
-P8) strips XML 1.0 forbidden control chars and escapes XML before any part is written;
-substitution order is substitute → parse to AST → serialise (never run the pseudonym
-regex over emitted XML). Acceptance: ZIP-structure test (5 parts present, `_rels`
-targets resolve); styles test (every heading paragraph has `w:pStyle`, no
-direct-format headings); whitespace test (italic run with leading/trailing space
-round-trips); control-char test (0x00–0x1F in verbatim text stripped, tab/LF/CR kept).
-
-## P10 — book identity + front matter + cover + fonts (R-03, R-13, R-14, R-15) — gated on D8 (and D1 for exporter wiring)
-
-One paragraph: new `book_metadata` table in `schema/memoir_v1.sql` + `MemoirDatabase`
-migration (`author_name`, `language` BCP-47 default `"en"`, `book_uuid TEXT UNIQUE`,
-`isbn13` nullable, `copyright_year`, `edition`, `dedication`, `copyright_notice`,
-`about_author_md`, `cover_image_path`, `cover_image_sha256`) with a `BookMetadata` data
-class in `data/Models.kt`; generate `book_uuid` once (UUID v4) at first memoir creation,
-never regenerate; Settings/Manuscript UI to edit author/language/ISBN-13 with check-digit
-validation; `MemoirExporter` footer gains `Book: <uuid>` (and ISBN when set) and emits a
-generated TOC plus a front-matter block when metadata is present; PDF paginator (P7)
-implements Roman front matter + Arabic restart + recto enforcement; new
-`editor/CoverExporter.kt` (full-wrap PDF from trim + spine + bleed, 0.0625" spine-text
-safety margin; EPUB `cover-image` when P8 lands; SAF image picker validating ≥1600×2560,
-warn below 300 DPI at 6×9"); pick one OFL serif + one OFL sans under
-`android/app/src/main/assets/fonts/` with license files, plus `editor/PrintTypography.kt`
-(11 pt serif body, 1.35× leading, 100% K black body text). Acceptance: UUID stable
-across exports; ISBN-13 check-digit accept/reject; export footer contains the UUID;
-author/language round-trip through the repository; pseudonym on/off exports produce
-identical anchors; duplicate chapter titles produce distinct anchors; TOC lists every
-chapter/scene in export order; front matter omitted cleanly when metadata is empty;
-chapter-start parity test on the golden fixture; undersized-cover rejection/warning;
-wrap-width math test; cover-image SHA-256 round-trip test; rendered-PDF font audit
-asserting zero unembedded fonts on the golden fixture.
-
-## P11 — Figure / image support (R-08, R-22 content half) — gated on D1 sub-decision
-
-One paragraph: either (a) ship text-only fan-out with `Figure` in the AST but no
-producer (builders skip it; golden fixture includes one `Figure` to prove the path),
-or (b) add a `scene_images`/`chapter_images` table + schema migration + workbench
-picker first — Glenn decides. If (b): `Figure` holds a relative `assetPath` + `caption`
-+ `altText` (alt mandatory), images downsampled at export (300 DPI print / 1600 px EPUB
-edge), a DPI gate at export (warn/block below threshold), and a content-asset manifest
-section (separate file, not the UI manifest) with `{relativeKey, sha256, bytes}` per
-embedded asset, computed with the existing `MessageDigest` SHA-256 helper
-(`MemoirApplication.kt:48`, `ai/ModelStorageManager.kt:72`). Acceptance: golden fixture
-with one figure → `<img alt="…"/>` in EPUB XHTML, `<w:drawing>`/image part in DOCX,
-scaled `Bitmap` draw in PDF; missing-file test fails loudly, never silently drops the
-figure; content-manifest test asserts every referenced content asset exists and its
-SHA-256 matches.
+- No change to the orb state machine, the voice controller, or any other `run {}`
+  caller. No change to staging, verification, or failure wording (P2, closed).
+- No new export format: this spec is the gate fix only. The fan-out (P6–P11) is
+  gated on D1/D8 and is specified separately; whichever shape Glenn picks, the
+  future PDF/EPUB/DOCX exports go through the same `export()` entry point and inherit
+  the exemption automatically under Shape A (flag that in the P6 spec's wiring
+  section — do not re-decide it there).
