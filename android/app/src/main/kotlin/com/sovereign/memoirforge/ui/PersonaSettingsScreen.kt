@@ -45,6 +45,20 @@ fun PersonaSettingsScreen(
             Text("Apply re-encodes only the static KV prefix. Keystrokes never touch model weights.",
                 style = MaterialTheme.typography.bodySmall)
         }
+        // BR-19: the uninstall warning belongs in Settings too, not only on
+        // the export card — this is where a user looks before removing the app.
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("PRIVATE VAULT", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary)
+                    Text("Uninstalling MemoirForge permanently deletes your private vault — memoir, audio, " +
+                        "cast, and persona drafts. There is no cloud backup. Take a binary backup " +
+                        "regularly and keep the file somewhere safe.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

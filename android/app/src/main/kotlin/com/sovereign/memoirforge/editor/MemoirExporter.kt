@@ -120,7 +120,16 @@ object MemoirExporter {
                 .append(" · Confidence tags: ").append(confidenceTags(includedScenes, snapshot.utterances))
                 .append(" · Era range: ").append(eraRange(includedScenes))
                 .append(" · Pseudonyms: ").append(if (request.usePseudonyms) "applied" else "off")
-                .append("*\n")
+            // BR-17: a single-chapter file must say so in the file itself, or
+            // a user archiving chapter-by-chapter mistakes one chapter for
+            // the whole memoir. The chapter title goes through `rendered`
+            // so a pseudonymised export never leaks the real title here.
+            // A full export carries no scope segment (asserted in tests).
+            if (selected != null) {
+                body.append(" · Scope: chapter \"").append(rendered(selected.title))
+                    .append("\" only (1 of ").append(chapters.size.toString()).append(" chapters)")
+            }
+            body.append("*\n")
         }
     }
 
