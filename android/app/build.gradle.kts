@@ -64,7 +64,12 @@ tasks.named("preBuild") { dependsOn(referenceAssets) }
 
 // m-19: the coverage report rides along with the unit-test task so every CI
 // run produces a baseline (build/reports/kover/). It never gates anything.
-tasks.named("testDebugUnitTest") { finalizedBy("koverXmlReportDebug") }
+// matching/configureEach (not tasks.named): AGP creates testDebugUnitTest
+// after this script is evaluated, so an eager lookup fails configuration
+// with "Task with name 'testDebugUnitTest' not found".
+tasks.matching { it.name == "testDebugUnitTest" }.configureEach {
+    finalizedBy("koverXmlReportDebug")
+}
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
