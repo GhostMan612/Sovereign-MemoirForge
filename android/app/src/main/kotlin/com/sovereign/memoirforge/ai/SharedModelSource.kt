@@ -92,5 +92,7 @@ data class SharedStoreUiState(
     /** True when the legacy folder can be moved now (canonical Documents folder is set up). */
     val legacyMoveAvailable: Boolean = false,
     /** A pending D13 delete prompt (blocked by a live lease, or only-copy confirmation), else null. */
-    val deletePrompt: SharedDeletePrompt? = null
+    val deletePrompt: SharedDeletePrompt? = null,
+    /** D14: catalog models missing from the shared folder, with fit info and the recommendation highlight. */
+    val missing: List<MissingModelUi> = emptyList()
 )

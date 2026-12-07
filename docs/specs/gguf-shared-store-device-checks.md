@@ -205,6 +205,50 @@ Accept: live lease blocks with the leasing package named; only-copy
 confirms naming the file; stale leases never block and are removed on
 delete.
 
+## D14. Missing-model scan + download free-space gate (Moto G 2025)
+
+Added 7 Dec 2026 (Glenn's call): the scanner diffs the catalog against
+the shared-folder inventory and the Models screen lists the missing
+models — absent, or present with a wrong size/hash (counts as missing:
+re-download/verify) — with fit info per model (expected RAM, size,
+whether it fits this device) and a Download button per model. The
+suggester's recommendation is highlighted when it is missing. Downloads
+use the existing D6 flow and never auto-download without a tap. The D6
+free-space gate blocks a download when free space is below 2× the model
+size (spec value — Glenn can change it), with a message naming the space
+needed and the space available. The JVM tests pin the diff, the fit
+math, the highlight, and the gate boundary (exactly 2× passes, one byte
+below blocks); these legs prove it on a real grant.
+
+1. Empty shared folder. Accept: Settings lists both catalog models as
+   missing (Qwen3.5-0.8B first — the default — then Qwen2.5-0.5B
+   Instruct), each with size, expected RAM, "fits this device", and a
+   Download button. The recommended model (Qwen3.5-0.8B) is marked
+   Recommended.
+2. Tap Download on Qwen3.5-0.8B. Accept: the download lands in
+   `Documents/.Sovereign_GGUFs` with a verified hash and an index entry;
+   the missing list no longer shows it, and the suggestion now names it
+   as present-and-fitting. Nothing downloaded before the tap.
+3. Wrong-hash leg (laptop): replace the 0.8B file with a same-name file
+   of different bytes. Accept: the file is listed as missing ("failed
+   verification — re-download"), never as a healthy model; tapping
+   Download replaces it with the verified catalog file.
+4. Wrong-size leg (laptop): truncate the 0.8B file. Accept: listed as
+   missing ("wrong size — re-download").
+5. Free-space gate leg (laptop, or a nearly-full device): fill the disk
+   so free space is below 2× the model size, then tap Download. Accept:
+   the download is blocked before any byte is written (no temp file)
+   with a message naming the space needed and the space available.
+6. Non-fitting leg: the missing list on the Moto G never shows a 3B+
+   model as fitting — a 3B+ catalog entry, if one were added, would read
+   "does not fit this device" while keeping its Download button (the
+   shared folder serves every Sovereign app).
+
+Accept: missing means absent or wrong size/hash; fit info is shown per
+model; the recommendation is highlighted only when it is missing; no
+download starts without a tap; the gate blocks below 2× naming needed
+and available space.
+
 ## D6. Suggester on the Moto G (4 GB)
 
 With the shared folder holding a Qwen3.5-0.8B file (placed by another
@@ -261,6 +305,16 @@ overwrite and never lose a model.
   of a catalog entry needs explicit confirmation naming the file; a
   missing or corrupt "leases" array means no guard (only-copy
   confirmation), never a load failure.
+- **Missing-model scan (7 Dec 2026, Glenn's call)**: the scanner diffs
+  the catalog against the shared-folder inventory (D14) — a catalog
+  model is missing when absent or present with a wrong size/hash
+  (re-download/verify) — and the Models screen lists the missing models
+  with fit info (expected RAM, size, fits-this-device) and a Download
+  button per model; the suggester's recommendation is highlighted when
+  it is missing. Downloads use the existing D6 flow, never auto-download
+  without a tap. The D6 free-space gate blocks a download below 2× the
+  model size with a message naming the space needed and available (spec
+  value, Glenn can change it). Device leg specced above (D14).
 - **Catalog model**: the default catalog model is **Qwen3.5-0.8B**, pinned
   to the bartowski build (`bartowski/Qwen_Qwen3.5-0.8B-GGUF`,
   `Qwen_Qwen3.5-0.8B-Q4_K_M.gguf`, 579,615,840 bytes, SHA-256

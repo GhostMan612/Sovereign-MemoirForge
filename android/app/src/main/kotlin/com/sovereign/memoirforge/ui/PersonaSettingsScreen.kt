@@ -14,7 +14,10 @@ import androidx.compose.ui.draw.paint
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.sovereign.memoirforge.ai.ApprovedModel
+import com.sovereign.memoirforge.ai.MissingReason
 import com.sovereign.memoirforge.ai.ModelCatalog
+import com.sovereign.memoirforge.ai.ModelSuggester
 import com.sovereign.memoirforge.ai.ScannedModel
 import com.sovereign.memoirforge.ai.SuggestionAction
 import com.sovereign.memoirforge.core.StudioState
@@ -32,7 +35,7 @@ fun PersonaSettingsScreen(
     onSetupSharedFolder: () -> Unit = {},
     onRescanSharedFolder: () -> Unit = {},
     onLoadSharedModel: (ScannedModel) -> Unit = {},
-    onDownloadSharedModel: () -> Unit = {},
+    onDownloadSharedModel: (ApprovedModel) -> Unit = {},
     onDeleteSharedModel: (String) -> Unit = {},
     onConfirmDeleteSharedModel: () -> Unit = {},
     onDismissDeletePrompt: () -> Unit = {},
@@ -174,6 +177,45 @@ fun PersonaSettingsScreen(
                         if (shared.models.isEmpty()) {
                             Text("No models in the shared folder yet.", style = MaterialTheme.typography.bodySmall)
                         }
+                        // D14 missing-model scan: catalog models absent from the
+                        // shared folder, or present with a wrong size/hash
+                        // (re-download/verify — never shown as present). Each
+                        // entry shows fit info and has its own Download
+                        // button; the suggester's recommendation is
+                        // highlighted when it is missing. Nothing here
+                        // downloads without a tap.
+                        if (shared.missing.isNotEmpty()) {
+                            Text("Missing from the shared folder:", style = MaterialTheme.typography.titleSmall)
+                            shared.missing.forEach { entry ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            entry.spec.displayName +
+                                                if (entry.recommended) " · Recommended" else "",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            when (entry.reason) {
+                                                MissingReason.ABSENT ->
+                                                    "Not in the shared folder."
+                                                MissingReason.WRONG_SIZE ->
+                                                    "In the shared folder with the wrong size — re-download."
+                                                MissingReason.WRONG_HASH ->
+                                                    "In the shared folder but failed verification — re-download."
+                                            } + " ${ModelSuggester.formatBytes(entry.spec.sizeBytes)} download · " +
+                                                "~${ModelSuggester.formatBytes(entry.expectedRamBytes)} RAM · " +
+                                                if (entry.fitsThisDevice) "fits this device"
+                                                else "does not fit this device",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    Button(onClick = { onDownloadSharedModel(entry.spec) },
+                                        enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                        Text("Download")
+                                    }
+                                }
+                            }
+                        }
                         shared.unrecognized.forEach { name ->
                             Text("$name: unrecognized — never suggested or loaded.",
                                 style = MaterialTheme.typography.bodySmall)
@@ -181,9 +223,14 @@ fun PersonaSettingsScreen(
                         if (shared.suggestion?.action == SuggestionAction.DOWNLOAD) {
                             val downloadSuggestion = shared.suggestion
                             if (downloadSuggestion != null) {
-                                Button(onClick = onDownloadSharedModel,
-                                    enabled = !state.loading && state.orb == OrbState.IDLE) {
-                                    Text("Download ${downloadSuggestion.model.displayName}")
+                                val spec = ModelCatalog.approved.firstOrNull {
+                                    it.fileName == downloadSuggestion.model.fileName
+                                }
+                                if (spec != null) {
+                                    Button(onClick = { onDownloadSharedModel(spec) },
+                                        enabled = !state.loading && state.orb == OrbState.IDLE) {
+                                        Text("Download ${downloadSuggestion.model.displayName}")
+                                    }
                                 }
                             }
                             shared.downloadProgress?.let { progress ->
