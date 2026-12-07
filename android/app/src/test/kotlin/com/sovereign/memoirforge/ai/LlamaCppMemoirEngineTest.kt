@@ -105,9 +105,57 @@ class LlamaCppMemoirEngineTest {
         assertTrue(action is InterviewerAction.Probe)
         assertEquals(0, fallback.turns)
         assertEquals(bridge.epochCounter, bridge.lastGenerateExpectedEpoch)
+        assertEquals(bridge.epochCounter, bridge.lastEncodeExpectedEpoch)
         assertEquals(EngineKind.LLAMA_CPP, engine.status.value.lastTurnEngine)
         assertEquals(1L, engine.status.value.modelLoadCount)
         assertTrue(engine.status.value.lastTokensPerSecond > 0)
+    }
+
+    @Test fun staleEpochGenerateIsRejected() = runTest {
+        ready()
+        // The cancel lands after the engine's last cancelledSince check but
+        // before generateConstrained executes — the bridge, not the engine,
+        // enforces the epoch. Distinct from cancelDuringTokenCounting, which
+        // cancels during budgeting, before generation is even attempted.
+        bridge.generateHook = { engine.cancelInference() }
+        val action = engine.evaluateTurn(turn()).getOrThrow()
+        assertEquals(InterviewerAction.ListenMore, action)
+        assertEquals(1, fallback.turns)
+        assertEquals(0, bridge.generateCalls)
+        assertEquals("GGUF_CANCELLED", engine.status.value.fallbackReason)
+    }
+
+    @Test fun nativeDistillationPassesTheEpochCapturedAtDistillStart() = runTest {
+        ready()
+        bridge.output = """{"suggested_title":"Winter porch","open_loops":["Who else was there?"]}"""
+        val draft = engine.distillScene(listOf("The porch froze.", "We waited inside.")).getOrThrow()
+        assertEquals("Winter porch", draft.suggestedTitle)
+        assertEquals(bridge.epochCounter, bridge.lastGenerateExpectedEpoch)
+        assertEquals(bridge.epochCounter, bridge.lastEncodeExpectedEpoch)
+        assertEquals(EngineKind.LLAMA_CPP, engine.status.value.lastTurnEngine)
+    }
+
+    @Test fun staleEpochDistillIsRejected() = runTest {
+        ready()
+        bridge.generateHook = { engine.cancelInference() }
+        val draft = engine.distillScene(listOf("The porch froze.")).getOrThrow()
+        // The native distillation fell back to the deterministic baseline.
+        assertEquals("Baseline", draft.suggestedTitle)
+        assertEquals(0, bridge.generateCalls)
+        assertEquals("GGUF_CANCELLED", engine.status.value.fallbackReason)
+    }
+
+    @Test fun fakeBridgeRejectsStaleEpochs() = runTest {
+        ready()
+        assertThrows(IllegalStateException::class.java) {
+            bridge.generateConstrained("x", InterviewGrammar.INTERVIEW, 10, bridge.epochCounter + 1)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            bridge.encodePrefix("prefix", bridge.epochCounter + 1)
+        }
+        // The current epoch still works — the fake enforces, it does not refuse.
+        bridge.generateConstrained("x", InterviewGrammar.INTERVIEW, 10, bridge.epochCounter)
+        assertEquals(1, bridge.generateCalls)
     }
 
     @Test fun rejectedNativeJsonFallsBackWithoutUnloadingTheModel() = runTest {
@@ -193,12 +241,14 @@ class LlamaCppMemoirEngineTest {
             return NativePrefixStats(if (hit) 0 else 18, 80, hit, loadCount)
         }
         var countHook: (() -> Unit)? = null
+        var generateHook: (() -> Unit)? = null
         var generateCalls = 0
         override fun countTokens(prefix: String, suffix: String): Int {
             countHook?.invoke()
             return 100
         }
         override fun generateConstrained(suffix: String, grammar: String, maxTokens: Int, expectedEpoch: Long): NativeGeneration {
+            generateHook?.invoke()
             lastGenerateExpectedEpoch = expectedEpoch
             check(expectedEpoch == epochCounter) { "GGUF_CANCELLED" }
             generateCalls++

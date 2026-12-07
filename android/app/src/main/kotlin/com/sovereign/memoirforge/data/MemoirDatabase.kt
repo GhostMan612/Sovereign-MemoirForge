@@ -82,7 +82,7 @@ class MemoirDatabase(
 
     @Synchronized
     fun renameSession(id: Long, title: String) {
-        require(title.isNotBlank())
+        require(title.isNotBlank()) { "Give the session a title" }
         sql.execute("UPDATE sessions SET title = ? WHERE id = ?", listOf(title.trim(), id))
     }
 

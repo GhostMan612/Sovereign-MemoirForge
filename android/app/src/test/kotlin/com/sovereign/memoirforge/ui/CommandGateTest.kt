@@ -4,6 +4,9 @@
 package com.sovereign.memoirforge.ui
 
 import com.sovereign.memoirforge.voice.OrbState
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -11,11 +14,15 @@ import org.junit.Test
  * M-09 leg (3) + m-16's all-states leg: the command-loop gate decision the
  * MemoirViewModel loop applies, pinned for every OrbState. The loop runs a
  * command (including an export) only when shouldRun() is true; otherwise it
- * emits busyHint(orb) on _busyHints and performs no write — so an export
- * issued while the orb is SPEAKING is hinted, not silently dropped and not
- * written. Driving the loop itself still needs Robolectric (AndroidViewModel
- * needs an Application, and this repo has no Robolectric); this pins the
- * decision the loop applies.
+ * emits busyHint(orb) — via onBusy(orb) — on _busyHints and performs no
+ * write, so an export issued while the orb is SPEAKING is hinted, not
+ * silently dropped and not written. Driving the loop itself still needs
+ * Robolectric (AndroidViewModel needs an Application, and this repo has no
+ * Robolectric); this pins the decision the loop applies, including the
+ * delete-while-busy case from M-04.
+ *
+ * Merged from main's M-09 suite and P9's m-16 suite (add/add on rebase):
+ * every test from both sides is kept.
  */
 class CommandGateTest {
     @Test fun gateRunsOnlyWhenIdle() {
@@ -30,5 +37,47 @@ class CommandGateTest {
         OrbState.entries.filter { it != OrbState.IDLE }.forEach { orb ->
             assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(orb))
         }
+    }
+
+    @Test fun busyHintIsNullIfAndOnlyIfIdle() {
+        for (orb in OrbState.entries) {
+            if (orb == OrbState.IDLE) assertNull(CommandGate.busyHint(orb))
+            else assertEquals("Voice Orb is busy — tap Stop to interrupt", CommandGate.busyHint(orb))
+        }
+    }
+
+    @Test fun shouldRunIsTrueIfAndOnlyIfIdle() {
+        for (orb in OrbState.entries) {
+            assertEquals(orb == OrbState.IDLE, CommandGate.shouldRun(orb))
+        }
+    }
+
+    @Test fun onBusyMatchesBusyHintForEveryState() {
+        for (orb in OrbState.entries) {
+            assertEquals(CommandGate.busyHint(orb), CommandGate.onBusy(orb))
+        }
+    }
+
+    @Test fun burstOfBusyCommandsStillYieldsAtLeastOneHint() = runTest {
+        // The loop's flow shape: buffer-1, tryEmit, no collector yet.
+        val hints = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        repeat(5) { CommandGate.onBusy(OrbState.SPEAKING)?.let { hints.tryEmit(it) } }
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", hints.first())
+    }
+
+    @Test fun deleteWhileOrbBusySurfacesTheHintInsteadOfDroppingSilently() = runTest {
+        // Drives the exact decision the ViewModel command loop makes for a
+        // delete issued while the orb is busy: the command does not run, and
+        // the hint reaches the flow.
+        val hints = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        var ran = false
+        val orb = OrbState.SPEAKING
+        if (CommandGate.shouldRun(orb)) {
+            ran = true
+        } else {
+            CommandGate.onBusy(orb)?.let { hints.tryEmit(it) }
+        }
+        assertFalse(ran)
+        assertEquals("Voice Orb is busy — tap Stop to interrupt", hints.first())
     }
 }

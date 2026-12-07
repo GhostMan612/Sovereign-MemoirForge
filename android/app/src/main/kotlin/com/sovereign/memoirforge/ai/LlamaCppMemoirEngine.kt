@@ -101,7 +101,7 @@ class LlamaCppMemoirEngine(
                     modelSha256 = spec?.sha256.orEmpty(), tier = tier, contextTokens = contextTokens,
                     cpuThreads = cpuThreads, thermalStatus = capabilities.thermalStatus,
                     modelLoadCount = load.modelLoadCount, peakRssKiB = load.rssKiB, prefixHash = prefixHash)
-                prefixText?.let { encodePrefixLocked(it) }
+                prefixText?.let { encodePrefixLocked(it, bridge.currentEpoch()) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -185,7 +185,7 @@ class LlamaCppMemoirEngine(
                         cpuThreads = cpuThreads, thermalStatus = capabilities.thermalStatus,
                         modelLoadCount = load.modelLoadCount, peakRssKiB = load.rssKiB,
                         prefixHash = prefixHash)
-                    prefixText?.let { encodePrefixLocked(it) }
+                    prefixText?.let { encodePrefixLocked(it, bridge.currentEpoch()) }
                 } catch (failure: Exception) {
                     runCatching { handle.close() }
                     throw failure
@@ -204,6 +204,7 @@ class LlamaCppMemoirEngine(
 
     override suspend fun updatePersonaPrefix(prefix: PersonaPrefix): Result<Long> = runCatching {
         mutex.withLock {
+            val epochAtStart = bridge.currentEpoch()
             val document = ChatMlPrefix.build(prefix)
             val changed = prefix.sha256Hash != prefixHash || document != prefixText
             prefixText = document
@@ -213,7 +214,7 @@ class LlamaCppMemoirEngine(
                 prefixEncoded = false
             }
             if (loadedPath != null && !prefixEncoded) {
-                encodePrefixLocked(document)
+                encodePrefixLocked(document, epochAtStart)
             } else if (loadedPath != null) {
                 _status.value = _status.value.copy(prefixHash = prefixHash, prefixMs = 0,
                     prefixCacheHit = true)
@@ -396,9 +397,18 @@ class LlamaCppMemoirEngine(
             lastTurnEngine = EngineKind.DETERMINISTIC, fallbackReason = reason)
     }
 
-    private fun encodePrefixLocked(document: String) {
+    /**
+     * M-10: the epoch is captured at the start of the operation that owns the
+     * encode and passed through — never freshly read inside the encode. A
+     * cancel racing the encode bumps the epoch, the bridge rejects the stale
+     * expected epoch, and the prefix stays unencoded (the next prefix update
+     * retries) instead of the encode silently succeeding under the new epoch
+     * as a fresh read would allow. This is the same capture-and-pass shape
+     * evaluateTurn / distillScene use for generateConstrained.
+     */
+    private fun encodePrefixLocked(document: String, epochAtStart: Long) {
         try {
-            val encoded = bridge.encodePrefix(document, bridge.currentEpoch())
+            val encoded = bridge.encodePrefix(document, epochAtStart)
             prefixEncoded = true
             _status.value = _status.value.copy(active = EngineKind.LLAMA_CPP, modelLoaded = true,
                 prefixHash = prefixHash, prefixTokens = encoded.prefixTokens, prefixMs = encoded.prefixMs,
