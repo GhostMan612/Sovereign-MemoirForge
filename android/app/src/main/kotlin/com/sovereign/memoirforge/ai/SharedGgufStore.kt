@@ -692,7 +692,10 @@ class SharedGgufStore(
             quantBitsPerParam = info.quantBitsPerParam,
             paramsB = info.paramsB ?: catalog?.paramsB ?: 0.0,
             bytes = bytes, sha256 = sha256, verified = verified, source = source,
-            layers = info.layers, hidden = info.hidden
+            layers = info.layers, hidden = info.hidden,
+            contextLength = info.contextLength, headCount = info.headCount,
+            headCountKv = info.headCountKv, vocabSize = info.vocabSize,
+            hasChatTemplate = info.chatTemplate != null
         )
     }
 

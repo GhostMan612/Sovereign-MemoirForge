@@ -52,6 +52,13 @@ class GgufHeaderTest {
             u32(10)
             u64(value)
         }
+        fun kvArrayOfStrings(key: String, values: List<String>) {
+            string(key)
+            u32(9) // ARRAY
+            u32(8) // STRING elements
+            count(values.size.toLong())
+            values.forEach { string(it) }
+        }
         fun tensor(name: String, dims: LongArray, type: Int = 1) {
             string(name)
             u32(dims.size)
@@ -172,5 +179,88 @@ class GgufHeaderTest {
         // SPEC.md §6: Q4_K_M ≈ 0.58 GB per 1B params.
         val bytesPerBillion = 1_000_000_000.0 * GgufHeader.quantBitsPerParam(15)!! / 8.0
         assertEquals(0.58, bytesPerBillion / 1_000_000_000.0, 0.03)
+    }
+
+    @Test fun parsesTrainedContextHeadsVocabAndChatTemplate() {
+        val b = Builder(3)
+        b.bytes("GGUF".toByteArray())
+        b.u32(3)
+        b.u64(1) // tensor_count
+        b.u64(11) // metadata_kv_count
+        b.kvString("general.name", "Qwen3.5-0.8B")
+        b.kvString("general.architecture", "qwen3")
+        b.kvU32("general.file_type", 15)
+        b.kvU64("qwen3.block_count", 36)
+        b.kvU64("qwen3.embedding_length", 1024)
+        b.kvU64("qwen3.context_length", 32768)
+        b.kvU32("qwen3.attention.head_count", 16)
+        b.kvU32("qwen3.attention.head_count_kv", 8)
+        b.kvString("tokenizer.chat_template", "{% for m in messages %}{{ m.content }}{% endfor %}")
+        b.kvArrayOfStrings("tokenizer.ggml.tokens", listOf("<|endoftext|>", "Hello", " world"))
+        // A non-tokens string array still parses through the generic path.
+        b.kvArrayOfStrings("general.languages", listOf("en", "fr"))
+        b.tensor("token_embd.weight", longArrayOf(1024, 151936))
+        val result = GgufHeader.parse(ByteArrayInputStream(b.build()))
+        assertTrue(result is GgufHeaderResult.Parsed)
+        val info = (result as GgufHeaderResult.Parsed).info
+        assertEquals(32768L, info.contextLength)
+        assertEquals(16, info.headCount)
+        assertEquals(8, info.headCountKv)
+        assertEquals(3, info.vocabSize)
+        assertEquals("{% for m in messages %}{{ m.content }}{% endfor %}", info.chatTemplate)
+        assertFalse(info.supportsThinking)
+    }
+
+    @Test fun chatTemplateWithThinkMarkerReportsSupportsThinking() {
+        val b = Builder(3)
+        b.bytes("GGUF".toByteArray())
+        b.u32(3)
+        b.u64(1)
+        b.u64(2)
+        b.kvString("general.name", "Thinker")
+        b.kvString("tokenizer.chat_template", "{% if thinking %}<think>{% endif %}")
+        b.tensor("w", longArrayOf(10))
+        val result = GgufHeader.parse(ByteArrayInputStream(b.build()))
+        assertTrue(result is GgufHeaderResult.Parsed)
+        val info = (result as GgufHeaderResult.Parsed).info
+        assertTrue(info.supportsThinking)
+    }
+
+    @Test fun newFileTypesHaveNamesAndBits() {
+        // Names from llama.cpp include/llama.h enum llama_ftype (MIT);
+        // bpw from upstream FileType.kt labels + tools/quantize/quantize.cpp.
+        val expected = listOf(
+            19 to ("MOSTLY_IQ2_XXS" to 2.06),
+            20 to ("MOSTLY_IQ2_XS" to 2.31),
+            22 to ("MOSTLY_IQ3_XS" to 3.30),
+            23 to ("MOSTLY_IQ3_XXS" to 3.06),
+            24 to ("MOSTLY_IQ1_S" to 1.56),
+            25 to ("MOSTLY_IQ4_NL" to 4.5),
+            26 to ("MOSTLY_IQ3_S" to 3.44),
+            27 to ("MOSTLY_IQ3_M" to 3.66),
+            28 to ("MOSTLY_IQ2_S" to 2.50),
+            29 to ("MOSTLY_IQ2_M" to 2.70),
+            30 to ("MOSTLY_IQ4_XS" to 4.25),
+            31 to ("MOSTLY_IQ1_M" to 1.75),
+            32 to ("MOSTLY_BF16" to 16.0),
+            36 to ("MOSTLY_TQ1_0" to 1.69),
+            37 to ("MOSTLY_TQ2_0" to 2.06),
+            38 to ("MOSTLY_MXFP4_MOE" to 4.25),
+            39 to ("MOSTLY_NVFP4" to 4.5),
+            40 to ("MOSTLY_Q1_0" to 1.125),
+            41 to ("MOSTLY_Q2_0" to 2.25),
+            42 to ("MOSTLY_F8_E4M3" to 8.0)
+        )
+        for ((code, nameAndBits) in expected) {
+            val (name, bits) = nameAndBits
+            assertEquals(name, GgufHeader.fileTypeName(code))
+            assertEquals(bits, GgufHeader.quantBitsPerParam(code)!!, 0.001)
+        }
+        // Retired upstream values stay unknown, as before.
+        assertEquals("type-33", GgufHeader.fileTypeName(33))
+        assertNull(GgufHeader.quantBitsPerParam(33))
+        // Q2_K_S has no published bpw upstream: the suggester must not guess.
+        assertEquals("MOSTLY_Q2_K_S", GgufHeader.fileTypeName(21))
+        assertNull(GgufHeader.quantBitsPerParam(21))
     }
 }

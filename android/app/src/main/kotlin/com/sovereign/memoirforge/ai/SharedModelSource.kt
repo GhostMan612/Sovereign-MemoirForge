@@ -28,6 +28,16 @@ data class ScannedModel(
     val source: ModelInfoSource,
     val layers: Int? = null,
     val hidden: Int? = null,
+    /** Trained context length from the header (`<arch>.context_length`), when read. */
+    val contextLength: Long? = null,
+    /** Attention heads from the header, when read. */
+    val headCount: Int? = null,
+    /** KV heads from the header, when read. */
+    val headCountKv: Int? = null,
+    /** Vocabulary size from the header (`tokenizer.ggml.tokens` count), when read. */
+    val vocabSize: Int? = null,
+    /** True when the header carried the model's own chat template. */
+    val hasChatTemplate: Boolean = false,
     val unrecognized: Boolean = false
 ) {
     companion object {
