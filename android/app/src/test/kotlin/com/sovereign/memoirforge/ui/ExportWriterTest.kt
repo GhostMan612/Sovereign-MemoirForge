@@ -86,7 +86,7 @@ class ExportWriterTest {
         val cache = temporary.newFolder("cache")
         val request = MemoirExportRequest("Our Story", includeMetadata = false)
         val writer = ExportWriter(openStream = { FaultingOutputStream(afterBytes = 10) })
-        studio.writeExport(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
+        studio.writeExportStreaming(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
         assertEquals(
             "Export did not complete — the file may be incomplete. Please export again.",
             studio.state.value.error
@@ -103,7 +103,7 @@ class ExportWriterTest {
         val cache = temporary.newFolder("cache")
         val request = MemoirExportRequest("Our Story", includeMetadata = false)
         val writer = ExportWriter(openStream = { null })
-        studio.writeExport(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
+        studio.writeExportStreaming(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
         assertEquals("Cannot open the selected export file", studio.state.value.error)
         assertFalse(studio.state.value.reply.startsWith("Exported"))
         assertTrue(cache.listFiles().orEmpty().isEmpty())
@@ -118,7 +118,7 @@ class ExportWriterTest {
         val request = MemoirExportRequest("Our Story", includeMetadata = false)
         val sink = ByteArrayOutputStream()
         val writer = ExportWriter(openStream = { sink })
-        studio.writeExport(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
+        studio.writeExportStreaming(request, cache) { staged -> writer.copy(staged, newlyCreated = true) }
         assertNull(studio.state.value.error)
         assertTrue(studio.state.value.reply.startsWith("Exported Our Story"))
         assertEquals(

@@ -12,9 +12,10 @@ import kotlinx.coroutines.CancellationException
  * (M-09) so the JVM suite can drive it with a fake OutputStream — no
  * Robolectric, no ContentResolver needed.
  *
- * The studio owns the staging + verification half (MemoirStudio.writeExport
- * renders into an app-cache staging file, fsyncs, verifies byte count +
- * trailing newline + SHA-256, and only then calls [copy]); this class owns
+ * The studio owns the staging + verification half
+ * (MemoirStudio.writeExportStreaming renders chapter-by-chapter into an
+ * app-cache staging file, fsyncs, verifies non-empty + trailing newline,
+ * and only then calls [copy]); this class owns
  * the copy from the verified staging file into the user-picked SAF stream.
  * The two failure kinds stay distinct, matching the P2 (R-04/R-06) contract:
  * failing to open the destination reports "Cannot open the selected export
