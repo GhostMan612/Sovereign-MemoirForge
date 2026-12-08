@@ -33,8 +33,25 @@ data class GgufHeaderInfo(
     val paramsB: Double?,
     val layers: Int?,
     val hidden: Int?,
-    val paramsSource: ParamsSource
-)
+    val paramsSource: ParamsSource,
+    /** Trained context length (`<arch>.context_length`, GGUF spec §LLM) — the L-10 guard input. */
+    val contextLength: Long? = null,
+    /** Attention heads (`<arch>.attention.head_count`). */
+    val headCount: Int? = null,
+    /** KV heads (`<arch>.attention.head_count_kv`). */
+    val headCountKv: Int? = null,
+    /** Vocabulary size: element count of the `tokenizer.ggml.tokens` array. */
+    val vocabSize: Int? = null,
+    /** The model's own chat template (`tokenizer.chat_template`), when present — the L-6 input. */
+    val chatTemplate: String? = null
+) {
+    /**
+     * True when the model's own chat template carries a `<think>` marker.
+     * Detection rule from llama.kt LK-8 (Apache-2.0): `supportsThinking`
+     * is read off the chat-template markers, not a metadata flag.
+     */
+    val supportsThinking: Boolean get() = chatTemplate?.contains("<think>") == true
+}
 
 enum class ParamsSource { TENSOR_SUM, CATALOG }
 
@@ -49,7 +66,17 @@ object GgufHeader {
     private const val MAX_KV_PAIRS = 1_000_000L
     private const val MAX_STRING_BYTES = 1L * 1024L * 1024L
 
-    /** GGUF `general.file_type` values (ggml docs/gguf.md). */
+    /**
+     * GGUF `general.file_type` values.
+     *
+     * Names 0–18 are the pre-existing table (ggml docs/gguf.md). Names 19–42
+     * are copied from the upstream enum `llama_ftype` in llama.cpp
+     * `include/llama.h` (MIT, Copyright (c) 2023-2026 The ggml authors;
+     * https://github.com/ggml-org/llama.cpp/blob/master/include/llama.h,
+     * read live 8 Dec 2026). Values 33–35 are retired upstream
+     * (`Q4_0_4_4`/`Q4_0_4_8`/`Q4_0_8_8` — "removed from gguf files") and
+     * intentionally stay `type-N`, as do 5–6 (support removed).
+     */
     fun fileTypeName(type: Int): String = when (type) {
         0 -> "ALL_F32"
         1 -> "MOSTLY_F16"
@@ -68,6 +95,27 @@ object GgufHeader {
         16 -> "MOSTLY_Q5_K_S"
         17 -> "MOSTLY_Q5_K_M"
         18 -> "MOSTLY_Q6_K"
+        19 -> "MOSTLY_IQ2_XXS"
+        20 -> "MOSTLY_IQ2_XS"
+        21 -> "MOSTLY_Q2_K_S"
+        22 -> "MOSTLY_IQ3_XS"
+        23 -> "MOSTLY_IQ3_XXS"
+        24 -> "MOSTLY_IQ1_S"
+        25 -> "MOSTLY_IQ4_NL"
+        26 -> "MOSTLY_IQ3_S"
+        27 -> "MOSTLY_IQ3_M"
+        28 -> "MOSTLY_IQ2_S"
+        29 -> "MOSTLY_IQ2_M"
+        30 -> "MOSTLY_IQ4_XS"
+        31 -> "MOSTLY_IQ1_M"
+        32 -> "MOSTLY_BF16"
+        36 -> "MOSTLY_TQ1_0"
+        37 -> "MOSTLY_TQ2_0"
+        38 -> "MOSTLY_MXFP4_MOE"
+        39 -> "MOSTLY_NVFP4"
+        40 -> "MOSTLY_Q1_0"
+        41 -> "MOSTLY_Q2_0"
+        42 -> "MOSTLY_F8_E4M3"
         else -> "type-$type"
     }
 
@@ -76,6 +124,21 @@ object GgufHeader {
      * (SPEC.md §6: Q4_K_M ≈ 0.58 GB per 1B params as the rule of thumb —
      * 1e9 × 4.85 / 8 ≈ 0.61 GB before the 1.15 safety factor and KV reserve).
      * Unknown types return null: the suggester must not guess a fit for them.
+     *
+     * Values 19–42 are copied from upstream llama.cpp (MIT), read live
+     * 8 Dec 2026:
+     * - IQ/TQ bpw figures are the labels in upstream
+     *   `examples/llama.android/lib/src/main/java/com/arm/aichat/gguf/FileType.kt`
+     *   and the matching strings in `tools/quantize/quantize.cpp`
+     *   (e.g. IQ2_XXS 2.06, IQ3_XS 3.30, TQ1_0 1.69, Q1_0 1.125, Q2_0 2.25).
+     * - BF16 is 16.0 by definition; F8_E4M3 is 8.0 (one byte per weight).
+     * - MXFP4_MOE 4.25 and NVFP4 4.5 are raw block figures derived from the
+     *   ggml block structs (`src/ggml-common.h`, MIT: `block_mxfp4` is 17
+     *   bytes per 32 weights, `block_nvfp4` is 36 bytes per 64 weights);
+     *   they are per-weight figures, and an MoE model's fit stays approximate.
+     * - Q2_K_S (21) stays null: upstream publishes no bpw for it
+     *   (`quantize.cpp` lists only a size/perplexity note), so the
+     *   suggester still refuses to estimate its fit rather than guessing.
      */
     fun quantBitsPerParam(type: Int): Double? = when (type) {
         0 -> 32.0
@@ -90,6 +153,26 @@ object GgufHeader {
         16 -> 5.3
         17 -> 5.54
         18 -> 6.56
+        19 -> 2.06
+        20 -> 2.31
+        22 -> 3.30
+        23 -> 3.06
+        24 -> 1.56
+        25 -> 4.5
+        26 -> 3.44
+        27 -> 3.66
+        28 -> 2.50
+        29 -> 2.70
+        30 -> 4.25
+        31 -> 1.75
+        32 -> 16.0
+        36 -> 1.69
+        37 -> 2.06
+        38 -> 4.25
+        39 -> 4.5
+        40 -> 1.125
+        41 -> 2.25
+        42 -> 8.0
         else -> null
     }
 
@@ -128,21 +211,39 @@ object GgufHeader {
         var fileType: Int? = null
         var layers: Int? = null
         var hidden: Int? = null
+        var contextLength: Long? = null
+        var headCount: Int? = null
+        var headCountKv: Int? = null
+        var vocabSize: Int? = null
+        var chatTemplate: String? = null
         repeat(kvCount.toInt()) {
             val key = cursor.string(wide) ?: return GgufHeaderResult.Unrecognized("Truncated metadata key")
             val type = cursor.u32() ?: return GgufHeaderResult.Unrecognized("Truncated metadata value type")
+            // The vocabulary is the element count of the tokens array, not a
+            // scalar: count it without keeping 150k strings in memory. The
+            // generic value reader already pays the same read cost for every
+            // array KV, so this adds no new I/O.
+            if (key == "tokenizer.ggml.tokens" && type == 9) {
+                vocabSize = cursor.arrayCount(wide)
+                    ?: return GgufHeaderResult.Unrecognized("Truncated tokenizer tokens array")
+                return@repeat
+            }
             val value = cursor.value(type, wide)
                 ?: return GgufHeaderResult.Unrecognized("Truncated metadata value for key $key")
             when (key) {
                 "general.name" -> if (value is String) name = value
                 "general.architecture" -> if (value is String) architecture = value
                 "general.file_type" -> if (value is Number) fileType = value.toInt()
+                "tokenizer.chat_template" -> if (value is String) chatTemplate = value
                 // Architecture hyperparameters live under "<arch>.block_count" (layers)
                 // and "<arch>.embedding_length" (hidden size); the arch name is only
                 // known after general.architecture is read, so match the suffix.
                 else -> {
                     if (key.endsWith(".block_count") && value is Number) layers = value.toInt()
                     if (key.endsWith(".embedding_length") && value is Number) hidden = value.toInt()
+                    if (key.endsWith(".context_length") && value is Number) contextLength = value.toLong()
+                    if (key.endsWith(".attention.head_count_kv") && value is Number) headCountKv = value.toInt()
+                    if (key.endsWith(".attention.head_count") && value is Number) headCount = value.toInt()
                 }
             }
         }
@@ -193,7 +294,9 @@ object GgufHeader {
                 version = version, tensorCount = tensorCount, metadataKvCount = kvCount,
                 name = name, architecture = architecture, fileType = fileType,
                 quantName = fileType?.let { fileTypeName(it) }, quantBitsPerParam = bits,
-                paramsB = paramsB, layers = layers, hidden = hidden, paramsSource = source
+                paramsB = paramsB, layers = layers, hidden = hidden, paramsSource = source,
+                contextLength = contextLength, headCount = headCount, headCountKv = headCountKv,
+                vocabSize = vocabSize, chatTemplate = chatTemplate
             )
         )
     }
@@ -291,6 +394,23 @@ object GgufHeader {
             12 -> u64()?.let { Double.fromBits(it) } // FLOAT64
             else -> null
             }
+        }
+
+        /**
+         * Count the elements of an ARRAY metadata value, reading (and
+         * discarding) each element so the cursor stays aligned. Null when
+         * truncated or implausible. Used for `tokenizer.ggml.tokens`, where
+         * the count is the vocabulary size and the strings themselves are
+         * never needed.
+         */
+        fun arrayCount(wide: Boolean): Int? {
+            val elementType = u32() ?: return null
+            val count = count(wide) ?: return null
+            if (count < 0 || count > 1_000_000L) return null
+            repeat(count.toInt()) {
+                value(elementType, wide) ?: return null
+            }
+            return count.toInt()
         }
     }
 }
