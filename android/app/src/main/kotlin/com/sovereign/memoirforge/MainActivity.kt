@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sovereign.memoirforge.data.BackupRestoreManager
 import com.sovereign.memoirforge.data.MemoirExportRequest
 import com.sovereign.memoirforge.ui.*
 import com.sovereign.memoirforge.voice.OrbState
@@ -88,6 +89,24 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     if (uri != null) model.adoptSharedFolder(uri)
                     else model.run { reportError("No shared model folder was selected.") }
+                }
+                // NEW-01: binary backup entry points. The export picker
+                // creates the plaintext ZIP the manager writes (Database
+                // Only — the memoir database, no audio; BR-07's media scope
+                // is a separate decision). The restore picker opens a
+                // previously exported backup; restore itself is confirmed
+                // in Settings before this launches.
+                val backupExportPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument(BackupRestoreManager.EXPORT_MIME_TYPE)
+                ) { uri ->
+                    if (uri != null) model.exportBackup(uri)
+                    else model.run { reportError("No backup file was selected.") }
+                }
+                val backupRestorePicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) model.restoreBackup(uri)
+                    else model.run { reportError("No backup file was selected.") }
                 }
                 val exportPicker = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("text/markdown")
@@ -235,7 +254,9 @@ class MainActivity : ComponentActivity() {
                                 onDismissDeletePrompt = model::dismissDeletePrompt,
                                 onMigrateLegacyModel = model::migrateLegacyModel,
                                 onMigrateAllLegacy = model::migrateAllLegacy,
-                                onMigrateLegacySharedFolder = model::migrateLegacySharedFolder)
+                                onMigrateLegacySharedFolder = model::migrateLegacySharedFolder,
+                                onExportBackup = { backupExportPicker.launch(BackupRestoreManager.EXPORT_FILE_NAME) },
+                                onRestoreBackup = { backupRestorePicker.launch(BackupRestoreManager.RESTORE_MIME_TYPES.toTypedArray()) })
                         }
                         }
                         // Layer 3 — in-app loading screen, kept mounted over

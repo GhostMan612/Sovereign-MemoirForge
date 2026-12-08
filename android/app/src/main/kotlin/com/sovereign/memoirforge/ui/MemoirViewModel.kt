@@ -213,8 +213,9 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
      * Binary backup export (BR-01). Bypasses the orb command gate on purpose:
      * `VACUUM INTO` snapshots a consistent database while the studio stays
      * open, so a busy orb must not drop the user's only off-device copy
-     * (BR-18 residual). The SAF picker + button that calls this is a
-     * follow-up; this is the mechanism.
+     * (BR-18 residual). Entry point (NEW-01): Settings → "Back up now"
+     * (MainActivity backupExportPicker, `CreateDocument` with
+     * [BackupRestoreManager.EXPORT_MIME_TYPE]).
      */
     fun exportBackup(uri: Uri) {
         val app = getApplication<Application>()
@@ -240,8 +241,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
      * file swap; the manager then validates, swaps, and reopens, rolling
      * back automatically on failure. The session restarts afterwards either
      * way, on the restored vault or on the untouched live one. A restore
-     * already in flight is ignored. The SAF picker + button that calls this
-     * is a follow-up; this is the mechanism.
+     * already in flight is ignored. Entry point (NEW-01): Settings →
+     * "Restore from backup" (MainActivity backupRestorePicker,
+     * `OpenDocument`), behind a confirm dialog — restoring replaces the
+     * current vault.
      */
     fun restoreBackup(uri: Uri) {
         if (restoreJob?.isActive == true) return
