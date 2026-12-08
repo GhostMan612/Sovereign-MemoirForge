@@ -1,0 +1,144 @@
+﻿{
+    "tasks":  [
+                  "testDebugUnitTest",
+                  "assembleDebug",
+                  "lintDebug"
+              ],
+    "tests":  154,
+    "failures":  0,
+    "errors":  0,
+    "skipped":  0,
+    "lintErrors":  0,
+    "lintWarnings":  14,
+    "apkSha256":  "4be33bd113eb09ae9c75c78f1d3f311b8d5fb341972c8ab89598c05e2262c0a2",
+    "capturedAt":  "2026-12-04T19:21:13.0146898-06:00",
+    "suites":  [
+                   {
+                       "name":  "com.sovereign.memoirforge.ai.DeterministicInterviewerEngineTest",
+                       "tests":  12,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.core.DeepLinkDestinationTest",
+                       "tests":  3,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.core.HardwareGateTest",
+                       "tests":  3,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.core.MemoirStudioTest",
+                       "tests":  11,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.core.ProjectContractTest",
+                       "tests":  4,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.data.LexicalRefDatabaseTest",
+                       "tests":  6,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.data.MemoirDatabaseTest",
+                       "tests":  20,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.persona.PersonaStoreTest",
+                       "tests":  9,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.AudioVaultRecorderTest",
+                       "tests":  12,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.AudioVaultRecoveryTest",
+                       "tests":  5,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.InterviewerActionJsonTest",
+                       "tests":  3,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.OrbStateMachineTest",
+                       "tests":  3,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.OrbTransitionTest",
+                       "tests":  25,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.RecognitionLanguageTest",
+                       "tests":  2,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.SegmentedTranscriptTest",
+                       "tests":  3,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.StudioVoiceTurnStoreTest",
+                       "tests":  4,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.VoiceOrbControllerTest",
+                       "tests":  23,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   },
+                   {
+                       "name":  "com.sovereign.memoirforge.voice.VoicePauseDetectorTest",
+                       "tests":  6,
+                       "failures":  0,
+                       "errors":  0,
+                       "skipped":  0
+                   }
+               ],
+    "physicalDeviceGate":  "separate; see device-smoke.json when present"
+}

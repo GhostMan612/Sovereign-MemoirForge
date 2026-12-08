@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:53" hostname="SOVEREIGNMANTLE" time="0.003">
+  <properties/>
+  <testcase name="noSpeechTimeoutTerminatesRatherThanRetryLooping" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.0"/>
+  <testcase name="sustainedSpeechThenPauseFinalizesTheClip" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.0"/>
+  <testcase name="initialSilenceDoesNotImmediatelyEndATurn" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.001"/>
+  <testcase name="newSpeechResetsThePauseDeadline" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.0"/>
+  <testcase name="isolatedClickIsNotEnoughToMarkSpeech" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.0"/>
+  <testcase name="longSpeechIsBoundedAtOneMinute" classname="com.sovereign.memoirforge.voice.VoicePauseDetectorTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

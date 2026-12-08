@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:53" hostname="SOVEREIGNMANTLE" time="0.216">
+  <properties/>
+  <testcase name="backgroundStartIsRejectedBeforeOpeningTheMicrophone" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.016"/>
+  <testcase name="illegalStartWhileTranscribingDoesNotOpenAnotherMicrophoneOrTts" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.031"/>
+  <testcase name="tapBargeInStopsTtsAndFocusBeforeStartingNewRecording" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.016"/>
+  <testcase name="microphonePermissionFailureKeepsTextFallbackAvailable" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.011"/>
+  <testcase name="listenMoreDoesNotStartTtsOrInventAnOrbUtterance" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.006"/>
+  <testcase name="retryTranscribesTheSameSavedClipWithoutRecordingOrDuplicatingIt" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.012"/>
+  <testcase name="captureStopsBeforeSttAndSttStopsBeforeEvaluationAndTts" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.005"/>
+  <testcase name="stopDuringCaptureAbortsWithoutWritingAPrimarySource" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.004"/>
+  <testcase name="readbackCanBeInterruptedAndHomeStopsItsFocus" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.008"/>
+  <testcase name="blankTextDoesNotEvaluateOrConsumeAPendingClip" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.003"/>
+  <testcase name="homeStopImmediatelyTearsDownEveryAudioResource" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.009"/>
+  <testcase name="restartSpeechWhileSpeakingUsesTheBargeInPath" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.008"/>
+  <testcase name="lateSttResultsAfterHomeCannotEvaluateOrSpeak" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.006"/>
+  <testcase name="pendingUntranscribedClipBlocksAccidentalReplacementRecording" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.007"/>
+  <testcase name="handsFreeRestartsOnlyAfterTtsCompletion" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.006"/>
+  <testcase name="illegalTextDuringEvaluationDoesNotOverlapOrWriteASecondTurn" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.009"/>
+  <testcase name="stoppingEvaluationPreventsLateSpeechAndCancelsTheEvaluationLease" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.006"/>
+  <testcase name="noSpeechTimeoutAbortsThePartialRatherThanLoopingForever" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.023"/>
+  <testcase name="offlineSttFailureKeepsTheCompletedClipForTypedTranscription" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.006"/>
+  <testcase name="distillRunsWithoutActivatingRecorderSttOrTts" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.005"/>
+  <testcase name="lightweightVoiceOnsetCancelsTtsWithoutRunningSttConcurrently" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.008"/>
+  <testcase name="lowStorageFailureDisablesTheHandsFreeLoop" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.003"/>
+  <testcase name="sttTimeoutReleasesAudioInsteadOfLeavingAStuckListeningState" classname="com.sovereign.memoirforge.voice.VoiceOrbControllerTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

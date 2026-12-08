@@ -1,0 +1,100 @@
+{
+  "device": "moto g - 2025",
+  "android": "16",
+  "abi": "arm64-v8a",
+  "model": "Qwen2.5 0.5B Instruct · Q4_K_M",
+  "model_bytes": 491400032,
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "model_license": "Apache-2.0",
+  "os_page_cache": "Not flushed. cold_load_ms is process-cold model instantiation, not an OS-cold disk measurement.",
+  "install": {
+    "imported": false,
+    "verified_existing": true
+  },
+  "cold_load": {
+    "wall_ms": 2472,
+    "model_load_count": 1,
+    "model_rss_kib_after_load": 668560
+  },
+  "prefix_cold_encode": {
+    "wall_ms": 6620,
+    "native_prefix_ms": 6615,
+    "prefix_tokens": 164,
+    "cache_hit": false,
+    "model_load_count": 1
+  },
+  "prefix_native_cache_hit": {
+    "wall_ms": 1,
+    "native_prefix_ms": 0,
+    "prefix_tokens": 164,
+    "cache_hit": true,
+    "model_load_count": 1
+  },
+  "apply_unchanged": {
+    "wall_ms": 0,
+    "model_load_count": 1
+  },
+  "turn_cold_prefill": {
+    "wall_ms": 4423,
+    "action": "LISTEN_MORE",
+    "suffix_ms": 3507,
+    "first_token_ms": 54,
+    "generation_ms": 895,
+    "generated_tokens": 7,
+    "tokens_per_second": 7.82123,
+    "native_peak_rss_kib": 676468,
+    "last_turn_engine": "LLAMA_CPP",
+    "fallback_reason": null,
+    "model_load_count": 1
+  },
+  "turn_warm_prefill": {
+    "wall_ms": 4080,
+    "action": "LISTEN_MORE",
+    "suffix_ms": 3255,
+    "first_token_ms": 46,
+    "generation_ms": 818,
+    "generated_tokens": 7,
+    "tokens_per_second": 8.55746,
+    "native_peak_rss_kib": 676468,
+    "last_turn_engine": "LLAMA_CPP",
+    "fallback_reason": null,
+    "model_load_count": 1
+  },
+  "apply_changed_prefix": {
+    "wall_ms": 6431,
+    "native_prefix_ms": 6427,
+    "prefix_tokens": 168,
+    "cache_hit": false,
+    "model_load_count": 1
+  },
+  "cancel": {
+    "sla_ms": 500,
+    "wall_ms": 168,
+    "returned_action": "ListenMore",
+    "last_turn_engine": "DETERMINISTIC",
+    "fallback_reason": "GGUF_CANCELLED",
+    "model_load_count": 1
+  },
+  "turn_after_cancel": {
+    "wall_ms": 3775,
+    "action": "LISTEN_MORE",
+    "suffix_ms": 2976,
+    "first_token_ms": 53,
+    "generation_ms": 794,
+    "generated_tokens": 7,
+    "tokens_per_second": 8.81612,
+    "native_peak_rss_kib": 676468,
+    "last_turn_engine": "LLAMA_CPP",
+    "fallback_reason": null,
+    "model_load_count": 1
+  },
+  "rss": {
+    "native_peak_rss_kib": 676468,
+    "total_mem_kib": 3730064,
+    "avail_mem_kib": 1184036,
+    "low_memory": false
+  },
+  "final_model_load_count": 1,
+  "thermal_status": 1,
+  "engine_badge": "On-device GGUF · resident"
+}

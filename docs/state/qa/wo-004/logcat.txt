@@ -1,0 +1,528 @@
+12-05 04:27:32.132  4658  4699 D nativeloader: Load /data/app/~~6P2xerTFCg_jOpcHvLfhow==/com.sovereign.memoirforge-GtUDu4b2zZtihtvJuO-b4Q==/base.apk!/lib/arm64-v8a/libsqliteJni.so using class loader ns clns-9 (caller=/data/app/~~6P2xerTFCg_jOpcHvLfhow==/com.sovereign.memoirforge-GtUDu4b2zZtihtvJuO-b4Q==/base.apk!7): ok
+12-05 04:27:32.503  4658  4658 W HWUI    : Image decoding logging dropped!
+12-05 04:27:32.515  4658  4658 W HWUI    : Image decoding logging dropped!
+12-05 04:27:32.545  4658  4658 D BufferQueueConsumer: [](id:123200000001,api:0,p:-1,c:4658) connect: controlledByApp=false
+12-05 04:27:32.545  4658  4658 D BLASTBufferQueue: [VRI[MainActivity]#1](f:0,a:0) constructor()
+12-05 04:27:32.545  4658  4658 D BLASTBufferQueue: [VRI[MainActivity]#1](f:0,a:0) update width=720 height=1604 format=-1 mTransformHint=0
+12-05 04:27:32.592  4658  4676 D BLASTBufferQueue: [VRI[MainActivity]#1](f:0,a:1) acquireNextBufferLocked size=720x1604 mFrameNumber=1 applyTransaction=true mTimestamp=329159141101387(auto) mPendingTransactions.size=0 graphicBufferId=20005957664781 transform=0
+12-05 04:27:32.633  4658  4658 D VRI[BenchmarkActivity]: visibilityChanged oldVisibility=true newVisibility=false
+12-05 04:27:32.639  4658  4676 D Surface : Surface::disconnect
+12-05 04:27:32.640  4658  4676 D BLASTBufferQueue: [VRI[BenchmarkActivity]#0](f:0,a:2) destructor()
+12-05 04:27:32.640  4658  4676 D BufferQueueConsumer: [com.sovereign.memoirforge/com.sovereign.memoirforge.BenchmarkActivity#82392(BLAST Consumer)pid:4658](id:123200000000,api:0,p:-1,c:4658) disconnect
+12-05 04:27:32.660  4658  4658 D InsetsController: hide(ime(), fromIme=false)
+12-05 04:27:32.660  4658  4658 I ImeTracker: com.sovereign.memoirforge:23423742: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: loaded meta data with 26 key-value pairs and 291 tensors from /data/user/0/com.sovereign.memoirforge/files/models/qwen2.5-0.5b-instruct-q4_k_m.gguf (version GGUF V3 (latest))
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   0:                       general.architecture str              = qwen2
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   1:                               general.type str              = model
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   2:                               general.name str              = qwen2.5-0.5b-instruct
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   3:                            general.version str              = v0.1
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   4:                           general.finetune str              = qwen2.5-0.5b-instruct
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   5:                         general.size_label str              = 630M
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   6:                          qwen2.block_count u32              = 24
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   7:                       qwen2.context_length u32              = 32768
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   8:                     qwen2.embedding_length u32              = 896
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv   9:                  qwen2.feed_forward_length u32              = 4864
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  10:                 qwen2.attention.head_count u32              = 14
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  11:              qwen2.attention.head_count_kv u32              = 2
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  12:                       qwen2.rope.freq_base f32              = 1000000.000000
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  13:     qwen2.attention.layer_norm_rms_epsilon f32              = 0.000001
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  14:                          general.file_type u32              = 15
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  15:                       tokenizer.ggml.model str              = gpt2
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  16:                         tokenizer.ggml.pre str              = qwen2
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  17:                      tokenizer.ggml.tokens arr[str,151936]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  18:                  tokenizer.ggml.token_type arr[i32,151936]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  19:                      tokenizer.ggml.merges arr[str,151387]  = ["─á ─á", "─á─á ─á─á", "i n", "─á t",...
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  20:                tokenizer.ggml.eos_token_id u32              = 151645
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  21:            tokenizer.ggml.padding_token_id u32              = 151643
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  22:                tokenizer.ggml.bos_token_id u32              = 151643
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  23:               tokenizer.ggml.add_bos_token bool             = false
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  24:                    tokenizer.chat_template str              = {%- if tools %}\n    {{- '<|im_start|>...
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - kv  25:               general.quantization_version u32              = 2
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - type  f32:  121 tensors
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - type q5_0:  133 tensors
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - type q8_0:   13 tensors
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - type q4_K:   12 tensors
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: llama_model_loader: - type q6_K:   12 tensors
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: print_info: file format = GGUF V3 (latest)
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: print_info: file type   = Q4_K - Medium
+12-05 04:27:32.841  4658  4699 I MemoirForgeLlamaNative: print_info: file size   = 462.96 MiB (6.16 BPW)
+12-05 04:27:32.996  4658  4699 I MemoirForgeLlamaNative: load: 0 unused tokens
+12-05 04:27:32.997  4658  4699 W MemoirForgeLlamaNative: load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load: printing all EOG tokens:
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 128247 ('</s>')
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 151643 ('<|endoftext|>')
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 151645 ('<|im_end|>')
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 151662 ('<|fim_pad|>')
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 151663 ('<|repo_name|>')
+12-05 04:27:33.038  4658  4699 I MemoirForgeLlamaNative: load:   - 151664 ('<|file_sep|>')
+12-05 04:27:33.039  4658  4699 I MemoirForgeLlamaNative: load: special tokens cache size = 23
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: load: token to piece cache size = 0.9310 MB
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: arch                  = qwen2
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: vocab_only            = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: no_alloc              = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_ctx_train           = 32768
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_inp            = 896
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd                = 896
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_out            = 896
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_layer               = 24
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_layer_all           = 24
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_head                = 14
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_head_kv             = 2
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_rot                 = 64
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_swa                 = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: is_swa_any            = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: non_causal_type       = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_head_k         = 64
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_head_v         = 64
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_gqa                 = 7
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_k_gqa          = 128
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_embd_v_gqa          = 128
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_norm_eps            = 0.0e+00
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_norm_rms_eps        = 1.0e-06
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_clamp_kqv           = 0.0e+00
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_max_alibi_bias      = 0.0e+00
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_logit_scale         = 0.0e+00
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_attn_scale          = 0.0e+00
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: f_attn_value_scale    = 0.0000
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_ff                  = 4864
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_expert              = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_expert_used         = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_expert_groups       = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_group_used          = 0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: causal attn           = 1
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: pooling type          = -1
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: rope type             = 2
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: rope scaling          = linear
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: freq_base_train       = 1000000.0
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: freq_scale_train      = 1
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_ctx_orig_yarn       = 32768
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: rope_yarn_log_mul     = 0.0000
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: rope_finetuned        = unknown
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: model type            = 1B
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: model params          = 630.17 M
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: general.name          = qwen2.5-0.5b-instruct
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: vocab type            = BPE
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_vocab               = 151936
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: n_merges              = 151387
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: BOS token             = 151643 '<|endoftext|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOS token             = 151645 '<|im_end|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOT token             = 151645 '<|im_end|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: PAD token             = 151643 '<|endoftext|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: LF token              = 198 '─è'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM PRE token         = 151659 '<|fim_prefix|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM SUF token         = 151661 '<|fim_suffix|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM MID token         = 151660 '<|fim_middle|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM PAD token         = 151662 '<|fim_pad|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM REP token         = 151663 '<|repo_name|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: FIM SEP token         = 151664 '<|file_sep|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 128247 '</s>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 151643 '<|endoftext|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 151645 '<|im_end|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 151662 '<|fim_pad|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 151663 '<|repo_name|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: EOG token             = 151664 '<|file_sep|>'
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: print_info: max token length      = 256
+12-05 04:27:33.089  4658  4699 I MemoirForgeLlamaNative: load_tensors: loading model tensors, this can take a while... (load_mode = mmap)
+12-05 04:27:33.208  4658  4699 I MemoirForgeLlamaNative: load_tensors:   CPU_Mapped model buffer size =   462.96 MiB
+12-05 04:27:33.212  4658  4699 I MemoirForgeLlamaNative: llama_context: constructing llama_context
+12-05 04:27:33.212  4658  4699 I MemoirForgeLlamaNative: llama_context: n_seq_max             = 1
+12-05 04:27:33.212  4658  4699 I MemoirForgeLlamaNative: llama_context: n_ctx                 = 2048
+12-05 04:27:33.212  4658  4699 I MemoirForgeLlamaNative: llama_context: n_ctx_seq             = 2048
+12-05 04:27:33.212  4658  4699 I MemoirForgeLlamaNative: llama_context: n_batch               = 128
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: n_ubatch              = 128
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: causal_attn           = 1
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: flash_attn            = auto
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: kv_unified            = false
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: freq_base             = 1000000.0
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: freq_scale            = 1
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: n_rs_seq              = 0
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: n_outputs_max         = 128
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: n_outputs_max_per_seq = 1
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context: n_ctx_seq (2048) < n_ctx_train (32768) -- the full capacity of the model will not be utilized
+12-05 04:27:33.213  4658  4699 I MemoirForgeLlamaNative: llama_context:        CPU  output buffer size =     0.58 MiB
+12-05 04:27:33.227  4658  4699 I MemoirForgeLlamaNative: llama_kv_cache:        CPU KV buffer size =    24.00 MiB
+12-05 04:27:33.227  4658  4699 I MemoirForgeLlamaNative: llama_kv_cache: size =   24.00 MiB (  2048 cells,  24 layers,  1/1 seqs), K (f16):   12.00 MiB, V (f16):   12.00 MiB
+12-05 04:27:33.227  4658  4699 I MemoirForgeLlamaNative: llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 64
+12-05 04:27:33.227  4658  4699 I MemoirForgeLlamaNative: llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 64
+12-05 04:27:33.227  4658  4699 I MemoirForgeLlamaNative: sched_reserve: reserving ...
+12-05 04:27:33.229  4658  4699 I MemoirForgeLlamaNative: resolve_fused_ops: Flash Attention enabled
+12-05 04:27:33.229  4658  4699 I MemoirForgeLlamaNative: resolve_fused_ops: resolving fused DeepSeek V4 HC support:
+12-05 04:27:33.230  4658  4699 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC pre enabled
+12-05 04:27:33.231  4658  4699 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC comb enabled
+12-05 04:27:33.232  4658  4699 I MemoirForgeLlamaNative: resolve_fused_ops: fused DeepSeek V4 HC post enabled
+12-05 04:27:33.236  4658  4699 I MemoirForgeLlamaNative: sched_reserve:        CPU compute buffer size =    76.88 MiB
+12-05 04:27:33.236  4658  4699 I MemoirForgeLlamaNative: sched_reserve: graph: nodes = 825, splits = 1, input objects = 4, input tensors = 9
+12-05 04:27:33.236  4658  4699 I MemoirForgeLlamaNative: sched_reserve: reserve took 8.59 ms, sched copies = 1
+12-05 04:27:33.236  4658  4699 I MemoirForgeLlama: load_ms=450 model_load_count=2 n_ctx=2048 threads=2 gpu_layers=0
+12-05 04:27:36.803  4658  4664 I ign.memoirforge: NativeAlloc concurrent mark compact GC freed 568KB AllocSpace bytes, 1(1028KB) LOS objects, 49% free, 4358KB/8716KB, paused 89us,7.298ms total 47.411ms
+12-05 04:27:50.713  4658  4699 I MemoirForgeLlama: prefix_ms=17471 prefix_tokens=471 cache_hit=0 model_load_count=2
+12-05 04:27:50.810  4658  4658 W HWUI    : Image decoding logging dropped!
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: Common causes for lock verification issues are non-optimized dex code
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: and incorrect proguard optimizations.
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: Method java.lang.Object androidx.compose.runtime.snapshots.SnapshotStateList.mutate(kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-05 04:27:50.820  4658  4658 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-05 04:27:50.821  4658  4658 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-05 04:27:50.871  4658  4934 D MediaCodec: CreateByType: pid -1(4658)
+12-05 04:27:50.872  4658  4934 D MediaCodec: CreateByType: mime audio/vorbis, encoder 0 pid -1
+12-05 04:27:50.873  4658  4934 D MediaCodecList: processName: com.sovereign.memoirforge , mime: audio/vorbis
+12-05 04:27:50.874  4658  4933 D MediaCodec: CreateByType: pid -1(4658)
+12-05 04:27:50.874  4658  4933 D MediaCodec: CreateByType: mime audio/vorbis, encoder 0 pid -1
+12-05 04:27:50.874  4658  4933 D MediaCodecList: processName: com.sovereign.memoirforge , mime: audio/vorbis
+12-05 04:27:50.880  4658  4933 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 04:27:50.880  4658  4934 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 04:27:50.892  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.892  4658  4934 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.888  4658  4658 W SoundDecoder_1: type=1400 audit(0.0:1264673): avc:  denied  { read } for  name="u:object_r:vendor_mot_media_prop:s0" dev="tmpfs" ino=579 scontext=u:r:untrusted_app:s0:c10,c258,c512,c768 tcontext=u:object_r:vendor_mot_media_prop:s0 tclass=file permissive=0 app=com.sovereign.memoirforge
+12-05 04:27:50.888  4658  4658 W SoundDecoder_2: type=1400 audit(0.0:1264674): avc:  denied  { read } for  name="u:object_r:vendor_mot_media_prop:s0" dev="tmpfs" ino=579 scontext=u:r:untrusted_app:s0:c10,c258,c512,c768 tcontext=u:object_r:vendor_mot_media_prop:s0 tclass=file permissive=0 app=com.sovereign.memoirforge
+12-05 04:27:50.896  4658  4934 I MediaCodec: (0xb400006e6bcff800) init name(c2.android.vorbis.decoder)
+12-05 04:27:50.896  4658  4933 I MediaCodec: (0xb400006e6bcb1000) init name(c2.android.vorbis.decoder)
+12-05 04:27:50.897  4658  4934 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:50.892  4658  4658 W SoundDecoder_2: type=1400 audit(0.0:1264675): avc:  denied  { read } for  name="u:object_r:vendor_mot_media_prop:s0" dev="tmpfs" ino=579 scontext=u:r:untrusted_app:s0:c10,c258,c512,c768 tcontext=u:object_r:vendor_mot_media_prop:s0 tclass=file permissive=0 app=com.sovereign.memoirforge
+12-05 04:27:50.897  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:50.897  4658  4934 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.897  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.898  4658  4934 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:50.898  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:50.898  4658  4933 D CCodecBufferChannel: mBufferCountTrace=0 mIsUserLoad=1
+12-05 04:27:50.898  4658  4934 D CCodecBufferChannel: mBufferCountTrace=0 mIsUserLoad=1
+12-05 04:27:50.903  4658  4934 W libc    : Access denied finding property "persist.vendor.media.playback.mbrain.MtkVideoInfo"
+12-05 04:27:50.903  4658  4933 W libc    : Access denied finding property "persist.vendor.media.playback.mbrain.MtkVideoInfo"
+12-05 04:27:50.905  4658  4934 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.905  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:50.905  4658  4933 D MediaCodec: [0xb400006e6bcb1000] init: CCodec 0xb400006e6b9f8800, CCodecBufferChannel 0xb400006e6bcb4000
+12-05 04:27:50.905  4658  4934 D MediaCodec: [0xb400006e6bcff800] init: CCodec 0xb400006e6b9f8600, CCodecBufferChannel 0xb400006e6bb67a00
+12-05 04:27:50.906  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 1
+12-05 04:27:50.906  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 1
+12-05 04:27:50.907  4658  4936 D CCodec  : allocate(c2.android.vorbis.decoder)
+12-05 04:27:50.907  4658  4935 D CCodec  : allocate(c2.android.vorbis.decoder)
+12-05 04:27:50.914  4658  4935 I ApexCodecsLazy: Failed to load libcom.android.media.swcodec.apexcodecs.so: dlopen failed: library "libcom.android.media.swcodec.apexcodecs.so" not found
+12-05 04:27:50.914  4658  4935 I Codec2Client: Available Codec2 services: "default" "default9" "software"
+12-05 04:27:50.923  4658  4935 I CCodec  : setting up 'default' as default (vendor) store
+12-05 04:27:50.923  4658  4936 I CCodec  : setting up 'default' as default (vendor) store
+12-05 04:27:51.026  4658  4936 I CCodec  : Created component [c2.android.vorbis.decoder] for [c2.android.vorbis.decoder]
+12-05 04:27:51.027  4658  4936 D CCodecBufferChannel: [0xb400006e6bcb4000] setComponent: mName c2.android.vorbis.decoder#526, mPipelineWatcher 0xb400006e6bcb44f0
+12-05 04:27:51.027  4658  4936 D CCodecBufferChannel: PipelineWatcher debug info [c2.android.vorbis.decoder#526] enable=0
+12-05 04:27:51.028  4658  4936 D CCodecConfig: read media type: audio/vorbis
+12-05 04:27:51.029  4658  4935 I CCodec  : Created component [c2.android.vorbis.decoder] for [c2.android.vorbis.decoder]
+12-05 04:27:51.029  4658  4935 D CCodecBufferChannel: [0xb400006e6bb67a00] setComponent: mName c2.android.vorbis.decoder#750, mPipelineWatcher 0xb400006e6bb67ef0
+12-05 04:27:51.029  4658  4935 D CCodecBufferChannel: PipelineWatcher debug info [c2.android.vorbis.decoder#750] enable=0
+12-05 04:27:51.029  4658  4935 D CCodecConfig: read media type: audio/vorbis
+12-05 04:27:51.033  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 04:27:51.033  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 04:27:51.034  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 04:27:51.034  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 04:27:51.034  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 04:27:51.034  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 04:27:51.034  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 04:27:51.034  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 04:27:51.034  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 04:27:51.034  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 04:27:51.035  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 04:27:51.035  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 04:27:51.035  4658  4935 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 04:27:51.035  4658  4936 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 04:27:51.039  4658  4935 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.039  4658  4936 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.040  4658  4935 D CCodecConfig: c2 config diff is Dict {
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 32768
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   string input.media-type.value = "audio/vorbis"
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-05 04:27:51.040  4658  4935 D CCodecConfig:   c2::u32 raw.sample-rate.value = 48000
+12-05 04:27:51.040  4658  4935 D CCodecConfig: }
+12-05 04:27:51.040  4658  4936 D CCodecConfig: c2 config diff is Dict {
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 32768
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   string input.media-type.value = "audio/vorbis"
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-05 04:27:51.040  4658  4936 D CCodecConfig:   c2::u32 raw.sample-rate.value = 48000
+12-05 04:27:51.040  4658  4936 D CCodecConfig: }
+12-05 04:27:51.040  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 2
+12-05 04:27:51.040  4658  4936 I MediaCodec: (0xb400006e6bcb1000) Component Allocated (c2.android.vorbis.decoder)
+12-05 04:27:51.040  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 2
+12-05 04:27:51.040  4658  4935 I MediaCodec: (0xb400006e6bcff800) Component Allocated (c2.android.vorbis.decoder)
+12-05 04:27:51.042  4658  4933 I MediaCodec: [0xb400006e6bcb1000] configure surface(0x0) crypto(0x0) flags(0)
+12-05 04:27:51.043  4658  4933 D MediaCodec: [0xb400006e6bcb1000] configure format: AMessage(what = 0x00000000) = {
+12-05 04:27:51.043  4658  4933 D MediaCodec:       string mime = "audio/vorbis"
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int64_t durationUs = 220000
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int32_t track-id = 1
+12-05 04:27:51.043  4658  4933 D MediaCodec:       Buffer csd-0 = {
+12-05 04:27:51.043  4658  4933 D MediaCodec:         00000000:  01 76 6f 72 62 69 73 00  00 00 00 01 c0 5d 00 00  .vorbis......]..
+12-05 04:27:51.043  4658  4933 D MediaCodec:         00000010:  00 00 00 00 37 b0 00 00  00 00 00 00 a9 01        ....7.........
+12-05 04:27:51.043  4658  4933 D MediaCodec:       }
+12-05 04:27:51.043  4658  4933 D MediaCodec:       Buffer *csd-1 = 0xb400006e6b8d2c40
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int32_t bitrate = 45111
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int32_t channel-count = 1
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int32_t sample-rate = 24000
+12-05 04:27:51.043  4658  4933 D MediaCodec:       int32_t channel-mask = 1
+12-05 04:27:51.043  4658  4933 D MediaCodec:     }
+12-05 04:27:51.043  4658  4933 D MediaCodec: [0xb400006e6bcb1000] [c2.android.vorbis.decoder] configure
+12-05 04:27:51.043  4658  4933 E MediaCodec: Media Quality Service not found.
+12-05 04:27:51.044  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 3
+12-05 04:27:51.044  4658  4936 D CCodec  : [c2.android.vorbis.decoder] buffers are bound to CCodec for this session
+12-05 04:27:51.044  4658  4934 I MediaCodec: [0xb400006e6bcff800] configure surface(0x0) crypto(0x0) flags(0)
+12-05 04:27:51.044  4658  4936 D CCodecConfig: no c2 equivalents for durationUs
+12-05 04:27:51.044  4658  4936 D CCodecConfig: no c2 equivalents for track-id
+12-05 04:27:51.044  4658  4936 D CCodecConfig: no c2 equivalents for csd-1
+12-05 04:27:51.044  4658  4936 D CCodecConfig: no c2 equivalents for flags
+12-05 04:27:51.044  4658  4934 D MediaCodec: [0xb400006e6bcff800] configure format: AMessage(what = 0x00000000) = {
+12-05 04:27:51.044  4658  4934 D MediaCodec:       string mime = "audio/vorbis"
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int64_t durationUs = 260000
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int32_t track-id = 1
+12-05 04:27:51.044  4658  4934 D MediaCodec:       Buffer csd-0 = {
+12-05 04:27:51.044  4658  4934 D MediaCodec:         00000000:  01 76 6f 72 62 69 73 00  00 00 00 01 c0 5d 00 00  .vorbis......]..
+12-05 04:27:51.044  4658  4934 D MediaCodec:         00000010:  00 00 00 00 37 b0 00 00  00 00 00 00 a9 01        ....7.........
+12-05 04:27:51.044  4658  4934 D MediaCodec:       }
+12-05 04:27:51.044  4658  4934 D MediaCodec:       Buffer *csd-1 = 0xb400006e6b8d2a40
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int32_t bitrate = 45111
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int32_t channel-count = 1
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int32_t sample-rate = 24000
+12-05 04:27:51.044  4658  4934 D MediaCodec:       int32_t channel-mask = 1
+12-05 04:27:51.044  4658  4934 D MediaCodec:     }
+12-05 04:27:51.044  4658  4934 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] configure
+12-05 04:27:51.044  4658  4934 E MediaCodec: Media Quality Service not found.
+12-05 04:27:51.045  4658  4936 D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 45111
+12-05 04:27:51.045  4658  4936 D CCodecConfig:   c2::u32 raw.sample-rate.value = 24000
+12-05 04:27:51.045  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 3
+12-05 04:27:51.045  4658  4935 D CCodec  : [c2.android.vorbis.decoder] buffers are bound to CCodec for this session
+12-05 04:27:51.045  4658  4935 D CCodecConfig: no c2 equivalents for durationUs
+12-05 04:27:51.045  4658  4935 D CCodecConfig: no c2 equivalents for track-id
+12-05 04:27:51.045  4658  4935 D CCodecConfig: no c2 equivalents for csd-1
+12-05 04:27:51.045  4658  4935 D CCodecConfig: no c2 equivalents for flags
+12-05 04:27:51.045  4658  4936 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 04:27:51.045  4658  4936 D CCodec  : encoding statistics level = 0
+12-05 04:27:51.045  4658  4936 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t bitrate = 45111
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t max-input-size = 32768
+12-05 04:27:51.045  4658  4936 D CCodec  :   string mime = "audio/vorbis"
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.045  4658  4936 D CCodec  : }
+12-05 04:27:51.045  4658  4936 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.045  4658  4936 D CCodec  :   string mime = "audio/raw"
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t channel-mask = 1
+12-05 04:27:51.045  4658  4936 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 04:27:51.045  4658  4936 D CCodec  : }
+12-05 04:27:51.046  4658  4936 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.046  4658  4936 E ign.memoirforge: Failed to query component interface for required system resources: 6
+12-05 04:27:51.046  4658  4935 D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 45111
+12-05 04:27:51.046  4658  4935 D CCodecConfig:   c2::u32 raw.sample-rate.value = 24000
+12-05 04:27:51.046  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 4
+12-05 04:27:51.046  4658  4933 I MediaCodec: (0xb400006e6bcb1000) start
+12-05 04:27:51.046  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 5
+12-05 04:27:51.046  4658  4936 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 04:27:51.046  4658  4935 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 04:27:51.047  4658  4936 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 04:27:51.047  4658  4935 D CCodec  : encoding statistics level = 0
+12-05 04:27:51.047  4658  4935 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t bitrate = 45111
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t max-input-size = 32768
+12-05 04:27:51.047  4658  4935 D CCodec  :   string mime = "audio/vorbis"
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.047  4658  4935 D CCodec  : }
+12-05 04:27:51.047  4658  4935 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.047  4658  4935 D CCodec  :   string mime = "audio/raw"
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t channel-mask = 1
+12-05 04:27:51.047  4658  4935 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 04:27:51.047  4658  4935 D CCodec  : }
+12-05 04:27:51.047  4658  4936 D C2Store : Using DMABUF Heaps
+12-05 04:27:51.047  4658  4935 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.047  4658  4935 E ign.memoirforge: Failed to query component interface for required system resources: 6
+12-05 04:27:51.047  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 4
+12-05 04:27:51.047  4658  4934 I MediaCodec: (0xb400006e6bcff800) start
+12-05 04:27:51.047  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 5
+12-05 04:27:51.048  4658  4935 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 04:27:51.048  4658  4935 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 04:27:51.049  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+12-05 04:27:51.049  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] Created input block pool with allocatorID 16 => poolID 18 - OK (0)
+12-05 04:27:51.052  4658  4935 I CCodecBufferChannel: [c2.android.vorbis.decoder#750] Created output block pool with allocatorID 16 => poolID 5602 - OK
+12-05 04:27:51.052  4658  4936 I CCodecBufferChannel: [c2.android.vorbis.decoder#526] Created output block pool with allocatorID 16 => poolID 5601 - OK
+12-05 04:27:51.052  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] Configured output block pool ids 5601 => OK
+12-05 04:27:51.052  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] Configured output block pool ids 5602 => OK
+12-05 04:27:51.052  4658  4936 D CCodecBufferChannel: [0xb400006e6bcb4000] [c2.android.vorbis.decoder#526] start: output->outputDelay 0, output->numSlots 4
+12-05 04:27:51.052  4658  4935 D CCodecBufferChannel: [0xb400006e6bb67a00] [c2.android.vorbis.decoder#750] start: output->outputDelay 0, output->numSlots 4
+12-05 04:27:51.055  4658  4936 D CCodecBuffers: [c2.android.vorbis.decoder#526:1D-Output.Impl[N]] converted 0 buffers to array mode of 4
+12-05 04:27:51.055  4658  4935 D CCodecBuffers: [c2.android.vorbis.decoder#750:1D-Output.Impl[N]] converted 0 buffers to array mode of 4
+12-05 04:27:51.057  4658  4936 I DMABUFHEAPS: Using DMA-BUF heap named: mtk_mm
+12-05 04:27:51.059  4658  4935 I MediaCodec: (0xb400006e6bcff800) kWhatStartCompleted
+12-05 04:27:51.059  4658  4936 I MediaCodec: (0xb400006e6bcb1000) kWhatStartCompleted
+12-05 04:27:51.060  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 6
+12-05 04:27:51.060  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 6
+12-05 04:27:51.060  4658  4936 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.060  4658  4935 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.065  4658  4936 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.065  4658  4935 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.066  4658  4936 D CCodecBuffers: [c2.android.vorbis.decoder#526:1D-Input.Impl[N]] converted 4 buffers to array mode of 4
+12-05 04:27:51.067  4658  4935 D CCodecBuffers: [c2.android.vorbis.decoder#750:1D-Input.Impl[N]] converted 4 buffers to array mode of 4
+12-05 04:27:51.072  4658  4935 D PipelineWatcher: [0xb400006e6bb67ef0] pipelineFull: too many frames in pipeline (4)
+12-05 04:27:51.073  4658  4936 D PipelineWatcher: [0xb400006e6bcb44f0] pipelineFull: too many frames in pipeline (4)
+12-05 04:27:51.074  4658  4935 D PipelineWatcher: [0xb400006e6bb67ef0] pipelineFull: too many frames in pipeline (4)
+12-05 04:27:51.074  4658  4936 D PipelineWatcher: [0xb400006e6bcb44f0] pipelineFull: too many frames in pipeline (4)
+12-05 04:27:51.077  4658  4935 D PipelineWatcher: [0xb400006e6bb67ef0] pipelineFull: too many frames in pipeline (4)
+12-05 04:27:51.106  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] input EOS
+12-05 04:27:51.106  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] input EOS
+12-05 04:27:51.108  4658  4934 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] stop
+12-05 04:27:51.108  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 9
+12-05 04:27:51.109  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] MediaCodec discarded an unknown buffer
+12-05 04:27:51.109  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] MediaCodec discarded an unknown buffer
+12-05 04:27:51.109  4658  4935 D CCodecBufferChannel: [c2.android.vorbis.decoder#750] MediaCodec discarded an unknown buffer
+12-05 04:27:51.110  4658  4935 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] kWhatStopCompleted
+12-05 04:27:51.110  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 2
+12-05 04:27:51.111  4658  4934 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] release
+12-05 04:27:51.112  4658  4933 D MediaCodec: [0xb400006e6bcb1000] [c2.android.vorbis.decoder] stop
+12-05 04:27:51.112  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 10
+12-05 04:27:51.112  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 9
+12-05 04:27:51.112  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] MediaCodec discarded an unknown buffer
+12-05 04:27:51.112  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] MediaCodec discarded an unknown buffer
+12-05 04:27:51.112  4658  4936 D CCodecBufferChannel: [c2.android.vorbis.decoder#526] MediaCodec discarded an unknown buffer
+12-05 04:27:51.113  4658  4936 D MediaCodec: [0xb400006e6bcb1000] [c2.android.vorbis.decoder] kWhatStopCompleted
+12-05 04:27:51.113  4658  4935 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 04:27:51.113  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 2
+12-05 04:27:51.113  4658  4933 D MediaCodec: [0xb400006e6bcb1000] [c2.android.vorbis.decoder] release
+12-05 04:27:51.113  4658  4935 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] kWhatReleaseCompleted
+12-05 04:27:51.113  4658  4935 D MediaCodec: [0xb400006e6bcff800] setState: 0
+12-05 04:27:51.113  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 10
+12-05 04:27:51.115  4658  4936 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 04:27:51.115  4658  4936 D MediaCodec: [0xb400006e6bcb1000] [c2.android.vorbis.decoder] kWhatReleaseCompleted
+12-05 04:27:51.115  4658  4936 D MediaCodec: [0xb400006e6bcb1000] setState: 0
+12-05 04:27:51.127  4658  4933 D MediaCodec: CreateByType: pid -1(4658)
+12-05 04:27:51.127  4658  4933 D MediaCodec: CreateByType: mime audio/vorbis, encoder 0 pid -1
+12-05 04:27:51.127  4658  4933 D MediaCodecList: processName: com.sovereign.memoirforge , mime: audio/vorbis
+12-05 04:27:51.128  4658  4933 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 04:27:51.129  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:51.129  4658  4933 I MediaCodec: (0xb400006e6bcff800) init name(c2.android.vorbis.decoder)
+12-05 04:27:51.130  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:51.130  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:51.131  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.buffercount.trace"
+12-05 04:27:51.131  4658  4933 D CCodecBufferChannel: mBufferCountTrace=0 mIsUserLoad=1
+12-05 04:27:51.131  4658  4933 W libc    : Access denied finding property "persist.vendor.media.playback.mbrain.MtkVideoInfo"
+12-05 04:27:51.131  4658  4933 W libc    : Access denied finding property "persist.vendor.media.c2.frameworks.debug.log"
+12-05 04:27:51.131  4658  4933 D MediaCodec: [0xb400006e6bcff800] init: CCodec 0xb400006e6b9f8800, CCodecBufferChannel 0xb400006e6bb67a00
+12-05 04:27:51.131  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 1
+12-05 04:27:51.131  4658  4946 D CCodec  : allocate(c2.android.vorbis.decoder)
+12-05 04:27:51.133  4658  4946 I CCodec  : setting up 'default' as default (vendor) store
+12-05 04:27:51.138  4658  4946 I CCodec  : Created component [c2.android.vorbis.decoder] for [c2.android.vorbis.decoder]
+12-05 04:27:51.138  4658  4946 D CCodecBufferChannel: [0xb400006e6bb67a00] setComponent: mName c2.android.vorbis.decoder#842, mPipelineWatcher 0xb400006e6bb67ef0
+12-05 04:27:51.138  4658  4946 D CCodecBufferChannel: PipelineWatcher debug info [c2.android.vorbis.decoder#842] enable=0
+12-05 04:27:51.138  4658  4946 D CCodecConfig: read media type: audio/vorbis
+12-05 04:27:51.142  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 04:27:51.142  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 04:27:51.143  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 04:27:51.143  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 04:27:51.143  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 04:27:51.143  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 04:27:51.144  4658  4946 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 04:27:51.146  4658  4946 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.146  4658  4946 D CCodecConfig: c2 config diff is Dict {
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 32768
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   string input.media-type.value = "audio/vorbis"
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 output.large-frame.max-size = 0
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 output.large-frame.threshold-size = 0
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 raw.channel-count.value = 1
+12-05 04:27:51.146  4658  4946 D CCodecConfig:   c2::u32 raw.sample-rate.value = 48000
+12-05 04:27:51.146  4658  4946 D CCodecConfig: }
+12-05 04:27:51.146  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 2
+12-05 04:27:51.146  4658  4946 I MediaCodec: (0xb400006e6bcff800) Component Allocated (c2.android.vorbis.decoder)
+12-05 04:27:51.148  4658  4933 I MediaCodec: [0xb400006e6bcff800] configure surface(0x0) crypto(0x0) flags(0)
+12-05 04:27:51.149  4658  4933 D MediaCodec: [0xb400006e6bcff800] configure format: AMessage(what = 0x00000000) = {
+12-05 04:27:51.149  4658  4933 D MediaCodec:       string mime = "audio/vorbis"
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int64_t durationUs = 340000
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int32_t track-id = 1
+12-05 04:27:51.149  4658  4933 D MediaCodec:       Buffer csd-0 = {
+12-05 04:27:51.149  4658  4933 D MediaCodec:         00000000:  01 76 6f 72 62 69 73 00  00 00 00 01 c0 5d 00 00  .vorbis......]..
+12-05 04:27:51.149  4658  4933 D MediaCodec:         00000010:  00 00 00 00 37 b0 00 00  00 00 00 00 a9 01        ....7.........
+12-05 04:27:51.149  4658  4933 D MediaCodec:       }
+12-05 04:27:51.149  4658  4933 D MediaCodec:       Buffer *csd-1 = 0xb400006e6b8d2b00
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int32_t bitrate = 45111
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int32_t channel-count = 1
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int32_t sample-rate = 24000
+12-05 04:27:51.149  4658  4933 D MediaCodec:       int32_t channel-mask = 1
+12-05 04:27:51.149  4658  4933 D MediaCodec:     }
+12-05 04:27:51.149  4658  4933 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] configure
+12-05 04:27:51.149  4658  4933 E MediaCodec: Media Quality Service not found.
+12-05 04:27:51.150  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 3
+12-05 04:27:51.150  4658  4946 D CCodec  : [c2.android.vorbis.decoder] buffers are bound to CCodec for this session
+12-05 04:27:51.150  4658  4946 D CCodecConfig: no c2 equivalents for durationUs
+12-05 04:27:51.150  4658  4946 D CCodecConfig: no c2 equivalents for track-id
+12-05 04:27:51.150  4658  4946 D CCodecConfig: no c2 equivalents for csd-1
+12-05 04:27:51.150  4658  4946 D CCodecConfig: no c2 equivalents for flags
+12-05 04:27:51.152  4658  4946 D CCodecConfig: c2 config diff is   c2::u32 coded.bitrate.value = 45111
+12-05 04:27:51.152  4658  4946 D CCodecConfig:   c2::u32 raw.sample-rate.value = 24000
+12-05 04:27:51.153  4658  4946 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 04:27:51.153  4658  4946 D CCodec  : encoding statistics level = 0
+12-05 04:27:51.153  4658  4946 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t bitrate = 45111
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t max-input-size = 32768
+12-05 04:27:51.153  4658  4946 D CCodec  :   string mime = "audio/vorbis"
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.153  4658  4946 D CCodec  : }
+12-05 04:27:51.153  4658  4946 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t buffer-batch-max-output-size = 0
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t buffer-batch-threshold-output-size = 0
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t channel-count = 1
+12-05 04:27:51.153  4658  4946 D CCodec  :   string mime = "audio/raw"
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t sample-rate = 24000
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t channel-mask = 1
+12-05 04:27:51.153  4658  4946 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 04:27:51.153  4658  4946 D CCodec  : }
+12-05 04:27:51.153  4658  4946 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 04:27:51.153  4658  4946 E ign.memoirforge: Failed to query component interface for required system resources: 6
+12-05 04:27:51.154  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 4
+12-05 04:27:51.154  4658  4933 I MediaCodec: (0xb400006e6bcff800) start
+12-05 04:27:51.154  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 5
+12-05 04:27:51.156  4658  4946 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 04:27:51.156  4658  4946 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 04:27:51.157  4658  4946 D CCodecBufferChannel: [c2.android.vorbis.decoder#842] Created input block pool with allocatorID 16 => poolID 19 - OK (0)
+12-05 04:27:51.159  4658  4946 I CCodecBufferChannel: [c2.android.vorbis.decoder#842] Created output block pool with allocatorID 16 => poolID 5604 - OK
+12-05 04:27:51.159  4658  4946 D CCodecBufferChannel: [c2.android.vorbis.decoder#842] Configured output block pool ids 5604 => OK
+12-05 04:27:51.159  4658  4946 D CCodecBufferChannel: [0xb400006e6bb67a00] [c2.android.vorbis.decoder#842] start: output->outputDelay 0, output->numSlots 4
+12-05 04:27:51.160  4658  4946 D CCodecBuffers: [c2.android.vorbis.decoder#842:1D-Output.Impl[N]] converted 0 buffers to array mode of 4
+12-05 04:27:51.161  4658  4946 I MediaCodec: (0xb400006e6bcff800) kWhatStartCompleted
+12-05 04:27:51.161  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 6
+12-05 04:27:51.161  4658  4946 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.163  4658  4946 D CCodecBufferChannel: The csd Sample queue
+12-05 04:27:51.164  4658  4946 D CCodecBuffers: [c2.android.vorbis.decoder#842:1D-Input.Impl[N]] converted 4 buffers to array mode of 4
+12-05 04:27:51.190  4658  4946 D CCodecBufferChannel: [c2.android.vorbis.decoder#842] input EOS
+12-05 04:27:51.192  4658  4933 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] stop
+12-05 04:27:51.192  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 9
+12-05 04:27:51.192  4658  4946 D CCodecBufferChannel: [c2.android.vorbis.decoder#842] MediaCodec discarded an unknown buffer
+12-05 04:27:51.192  4658  4946 D CCodecBufferChannel: [c2.android.vorbis.decoder#842] MediaCodec discarded an unknown buffer
+12-05 04:27:51.192  4658  4946 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] kWhatStopCompleted
+12-05 04:27:51.193  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 2
+12-05 04:27:51.193  4658  4933 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] release
+12-05 04:27:51.193  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 10
+12-05 04:27:51.194  4658  4946 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 04:27:51.194  4658  4946 D MediaCodec: [0xb400006e6bcff800] [c2.android.vorbis.decoder] kWhatReleaseCompleted
+12-05 04:27:51.194  4658  4946 D MediaCodec: [0xb400006e6bcff800] setState: 0
+12-05 04:27:53.957  4658  4658 W HWUI    : Image decoding logging dropped!
+12-05 04:27:56.050  4658  4939 D BufferPoolAccessor2.0: bufferpool2 0xb400006e6bce5028 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/32 (fetch/transfer)
+12-05 04:27:56.050  4658  4939 D BufferPoolAccessor2.0: bufferpool2 0xb400006e6bce5228 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/32 (fetch/transfer)
+12-05 04:27:56.050  4658  4939 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 2
+12-05 04:27:57.051  4658  4939 D BufferPoolAccessor2.0: bufferpool2 0xb400006e6b9f8e28 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/40 (fetch/transfer)
+12-05 04:27:57.051  4658  4939 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-05 04:27:58.173  4658  4658 W HWUI    : Image decoding logging dropped!
+12-05 04:28:02.342  4658  4658 W HWUI    : Image decoding logging dropped!

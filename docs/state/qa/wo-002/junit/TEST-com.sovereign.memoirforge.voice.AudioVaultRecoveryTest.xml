@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:51" hostname="SOVEREIGNMANTLE" time="0.3">
+  <properties/>
+  <testcase name="emptyOrIncompleteClipsAreNotClaimedAsCompleted" classname="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" time="0.059"/>
+  <testcase name="oldestPendingClipIsChosenDeterministically" classname="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" time="0.075"/>
+  <testcase name="completeUnlinkedClipIsRecoveredWithoutChangingItsBytes" classname="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" time="0.056"/>
+  <testcase name="linkedSourcesAreNeverReattachedAutomatically" classname="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" time="0.051"/>
+  <testcase name="foreignSessionAndArbitraryFilenamesAreIgnored" classname="com.sovereign.memoirforge.voice.AudioVaultRecoveryTest" time="0.059"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

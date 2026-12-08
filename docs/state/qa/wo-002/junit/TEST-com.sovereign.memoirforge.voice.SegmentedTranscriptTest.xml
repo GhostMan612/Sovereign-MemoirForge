@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.voice.SegmentedTranscriptTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:51" hostname="SOVEREIGNMANTLE" time="0.003">
+  <properties/>
+  <testcase name="committedSegmentsAreJoinedInArrivalOrder" classname="com.sovereign.memoirforge.voice.SegmentedTranscriptTest" time="0.001"/>
+  <testcase name="emptySegmentsNeverProduceAFabricatedFinalUtterance" classname="com.sovereign.memoirforge.voice.SegmentedTranscriptTest" time="0.0"/>
+  <testcase name="completedSegmentsAreNotDeduplicatedOrRewritten" classname="com.sovereign.memoirforge.voice.SegmentedTranscriptTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

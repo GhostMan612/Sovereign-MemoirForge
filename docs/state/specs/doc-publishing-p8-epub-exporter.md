@@ -1,0 +1,271 @@
+# Spec: doc-publishing P8 — EPUB exporter (R-10)
+
+- **Status:** spec only — no code. Decision required from Glenn before any build.
+- **Audit:** `~/workspace/sovereign-memoirforge-docs/audit-2026-12-05/offline-doc-publishing-audit-2026-12-05.md`
+  §3 R-10 (and R-03 for `dc:identifier`/`dc:creator`, R-11 for the shared sanitiser),
+  §5 D1, §6 plan P8. Handbook: Offline Document Publishing Masterbook, Pack 4
+  (OCF rules), Pack 7 (cover-image, font audit), Pack 9 (`test_epub3_ocf_contract`).
+- **Base verified:** main `13e67e9` (PR #19 merged; zero open PRs/issues). Round-1 stub
+  (PR #12) re-verified and expanded below.
+- **Decision it waits on:** **D1 — Markdown-only vs PDF/EPUB/DOCX fan-out (Glenn's).**
+  This plan is the EPUB half of D1 (R-10 is labelled "blocker for the EPUB half of
+  D1" in the audit). If D1 is Markdown-only, R-10 closes as "deferred by decision".
+- **Requires first:** **P6** (`doc-publishing-p6-canonical-ast.md`) — the exporter
+  consumes `Manuscript`, never the Markdown string (R-12 contract). **P10's identity
+  half** supplies the stable `dc:identifier` (see "Identifier" below); until P10
+  lands, the exporter generates a per-export UUID (flagged as temporary — see there).
+- **Companion specs:** P6 (prerequisite), P7 (sibling exporter), P9 (sibling exporter
+  + shared sanitiser), P10 (identity, cover-image), P11 (figures — `<img>` in XHTML).
+
+## Re-verification on main `13e67e9` — R-10 still open
+
+- Zero `ZipOutputStream|ZipEntry|EPUB|mimetype|container.xml|package.opf|nav.xhtml|
+  OCF` hits in `android/` main code **for publishing** — the only `java.util.zip`
+  user is the backup writer, `data/BackupRestoreManager.kt:14-16,142-146`
+  (`ZipOutputStream(output.buffered(BUFFER_SIZE))`, 64 KB chunks, `.sbk` format).
+  That file is the in-repo precedent for the stdlib-ZIP shape below (same buffered
+  idiom, same no-new-dependency rule); it is not EPUB code and must not be confused
+  with it.
+- No `java.util.zip` import anywhere else in main code; no ebook CSS anywhere; no
+  `dc:identifier` (the app has no publication UUID — DB row ids are not identifiers;
+  R-03, still open).
+- Every Pack 4 contract item is still absent: (1) no `mimetype` entry; (2) no
+  `META-INF/container.xml`; (3) no `EPUB/package.opf`; (4) no `nav.xhtml`; (5) no
+  XHTML5 strictness (a raw `&` from verbatim speech would crash a reader's XML
+  parser); (6) no `dc:identifier`; (7) no ebook CSS (Pack 4's relative-`em` /
+  no-hardcoded-black Dark-Mode rule has no home).
+
+## New files
+
+All under `android/app/src/main/kotlin/com/sovereign/memoirforge/editor/`:
+
+| File | Contents |
+|---|---|
+| `EpubMemoirExporter.kt` | `EpubMemoirExporter` — `Manuscript → ByteArray` (EPUB 3.3 ZIP) on `Dispatchers.IO` |
+| `XmlSanitizer.kt` | **Shared with P9:** `stripForbiddenControlChars(text)`, `escapeXml(text)` — see "Shared sanitiser" below |
+
+No new dependency (`java.util.zip` is stdlib). No schema change.
+
+## The exporter (`EpubMemoirExporter.kt`)
+
+```kotlin
+data class EpubExport(val bytes: ByteArray)
+
+class EpubMemoirExporter {
+    /**
+     * [bookUuid] is the stable per-memoir UUID from P10 (Manuscript.bookUuid) when
+     * present; null until P10 lands, in which case a random UUID is generated per
+     * export (temporary — see "Identifier"). [exportedAt] pins dcterms:modified
+     * for tests; production passes System.currentTimeMillis().
+     */
+    fun export(manuscript: Manuscript, exportedAt: Long = System.currentTimeMillis()): EpubExport
+}
+```
+
+Write order (handbook §6 order — the order is load-bearing, not cosmetic):
+
+1. **`mimetype` — entry #0, `ZIP_STORED`, exactly 20 bytes.**
+   Bytes are exactly `application/epub+zip`, no trailing newline. The Kotlin
+   gotcha that will bite first (handbook §6, verified real per audit C10): for
+   `ZipEntry.STORED`, `size`, `compressedSize`, **and** `crc` (via `CRC32`) must be
+   set **before** `putNextEntry()` — Python's `zipfile` does this automatically,
+   Kotlin does not. The test pins this (see acceptance #1).
+2. **`META-INF/container.xml`** — points at the OPF:
+   `<?xml version="1.0" encoding="UTF-8"?><container version="1.0"
+   xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile
+   full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/>
+   </rootfiles></container>`.
+3. **`EPUB/package.opf`** — `<manifest>` lists **every** file under `EPUB/`
+   (stylesheet, every `chNN.xhtml`, `nav.xhtml`, appendix files, cover image when
+   P10 lands, figure images when P11 lands); `<spine>` = chapter order (see "File
+   layout"); `dcterms:modified` = `exportedAt` as UTC ISO 8601
+   (`yyyy-MM-dd'T'HH:mm:ss'Z'`); `dc:creator` from `Manuscript.author` (omitted
+   while empty, i.e. until P10); `dc:language` from `Manuscript.lang` (`"en"` until
+   P10); `dc:identifier` (see "Identifier"); `dc:title` from `Manuscript.title`.
+   Every manifest item carries the correct `media-type`
+   (`application/xhtml+xml`, `text/css`, `image/jpeg`/`image/png` for figures/cover).
+4. **`EPUB/nav.xhtml`** — TOC nav (`properties="nav"`, `epub:type="toc"`) listing
+   every chapter/section in spine order with `epub:type` landmarks
+   (`bodymatter` for Chapter 1, `backmatter` for the appendices; front-matter
+   landmarks arrive with P10). Anchor hrefs are the `anchorId`s from the AST
+   (`chapter-<id>`, `appendix-verbatim-sources`, … — stable, title-free, pseudonym
+   proof by construction from P6).
+5. **Content files** (see "File layout") — strict XHTML5 (see below) + one small
+   stylesheet.
+6. **Everything else `DEFLATED`** (the ZIP default); only `mimetype` is `STORED`.
+
+### File layout (one file per top-level section, spine = block order)
+
+| File | Contents |
+|---|---|
+| `EPUB/chNN.xhtml` | One per `ChapterHeading` (`N` = chapter number, 2 digits, `ch01…`); heading + its paragraphs, quotes, scene breaks. `epub:type="bodymatter"` on the first, `chapter` on each. |
+| `EPUB/unbound.xhtml` | The "Unbound scenes" section (P6 rule 7), only when unbound scenes exist. `epub:type="bodymatter"`. |
+| `EPUB/appendix.xhtml` | The verbatim-sources appendix (P6 rule 8), only when it exists. `epub:type="backmatter"`. |
+| `EPUB/appendix-open-questions.xhtml` | The open-questions appendix (P6 rule 9), only when it exists. `epub:type="backmatter"`. |
+| `EPUB/style.css` | The single stylesheet (below). |
+| `EPUB/nav.xhtml` | TOC + landmarks (above). |
+| (P10) `EPUB/cover.xhtml` + image | Cover page + `cover-image` manifest item — P10's work; the manifest/spine code must not assume the cover exists until then. |
+| (P10) `EPUB/front-*.xhtml` | Front-matter files (`epub:type="frontmatter"`, Roman-numeral sections) go **before** `ch01` in the spine when P10 lands. |
+
+Single-chapter export: one `ch01.xhtml` (the chapter's scenes; no chapter heading
+block exists in the AST for it — P6 rule 5 — so the file's `<title>` and nav entry
+use `Manuscript.title`). The spine still lists every emitted file; the manifest
+still lists every `EPUB/` entry. No file is ever emitted but unlisted, and no file
+is ever listed but unemitted — the completeness test pins both directions.
+
+### XHTML5 strictness
+
+- Every content file is well-formed XML: self-closed void elements (`<br />`,
+  `<img … />`, `<hr />`), `&amp;`/`&lt;`/`&gt;` escaping on **all** text (including
+  verbatim speech — a raw `&` from a user dictation must never reach the file),
+  quoted attributes, single root `<html xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:epub="http://www.idpf.org/2007/ops">`.
+- Block mapping from the AST: `ChapterHeading` → `<h1>` (chapter title; the book
+  title is `<h1>` only on the title/front-matter page — inside `chNN.xhtml` the
+  chapter heading is `<h1>` per EPUB convention of one `<h1>` per file; record this
+  choice in the build PR); `SectionHeading(level)` → `<h2>`/`<h3>`;
+  `Paragraph(BODY)` → `<p>`; `FIRST_LINE_NO_INDENT` → `<p class="first">`;
+  `BULLET` → `<li>` inside a single `<ul>` per contiguous run;
+  `BlockQuote` → `<blockquote><p>…</p><cite>attribution</cite></blockquote>`;
+  `SceneBreak` → `<p class="scene-break">* * *</p>` (typographic, visible — unlike
+  Markdown, where it renders as zero bytes; the EPUB reader needs the visible
+  break); `TextRun(bold)` → `<strong>`, `italic` → `<em>`, `code` → `<code>`,
+  both flags → nested `<strong><em>…</em></strong>`; `Figure` → `<figure><img
+  src="…" alt="…" /><figcaption>…</figcaption></figure>` (P11; until then the
+  exporter throws on `Figure`, same rule as P7 — never silently drops it).
+- **Substitution order (R-11 constraint, applies here too):** substitute → parse to
+  AST → serialise. The builder already substitutes, so the EPUB writer only
+  escapes. The pseudonym regex must never run over emitted XML — running it over
+  `word/document.xml`-style output would rewrite tag contents and attribute values;
+  the same holds for XHTML.
+
+### Stylesheet (`EPUB/style.css`)
+
+One small stylesheet, relative-`em` sizing, **no fixed colours** (Pack 4's Dark-Mode
+rule: no hardcoded black text, so readers' Dark Mode and user font-size settings
+keep working):
+
+```css
+body { font-family: serif; line-height: 1.5; margin: 5%; }
+h1 { font-size: 1.5em; line-height: 1.2; }
+h2 { font-size: 1.25em; }
+h3 { font-size: 1.1em; }
+p { text-indent: 1.5em; margin: 0; }
+p.first { text-indent: 0; }
+blockquote { margin-left: 1.5em; margin-right: 1.5em; font-style: italic; }
+blockquote cite { display: block; text-align: right; font-size: 0.9em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+```
+
+(The build PR may refine the values; the invariants are: relative `em` units only,
+no `color`/`background` declarations, no `px` font sizes.)
+
+### Identifier (D1 sub-decision (iii) — flag, do not decide)
+
+- **Until P10 lands:** `dc:identifier` is `urn:uuid:<random UUID v4 generated per
+  export>`. Two exports of the same memoir therefore carry different identifiers —
+  a known, temporary limitation, recorded in the P8 PR body.
+- **After P10 lands:** `dc:identifier` is `urn:uuid:<Manuscript.bookUuid>` (stable
+  per memoir, generated once at first memoir creation, never regenerated).
+- **The decision Glenn owns (D1 sub-decision (iii)):** stable per-memoir publication
+  UUID vs per-build UUID. If he picks **per-build**, the random-per-export behaviour
+  above **is** the decision and P10 must not override it (the `book_uuid` column
+  still exists for the footer, but the EPUB keeps generating per-export UUIDs —
+  record the divergence explicitly). If he picks **stable**, P8's temporary behaviour
+  is replaced by the P10 wiring in the P10 PR. Either way the choice is recorded in
+  the spec file when it is made — do not leave it as a silent default.
+- Distinct ISBN per format (Pack 7): if an ISBN-13 is ever set (P10), the EPUB uses
+  its own ISBN, never the paperback's. Private/family exports use `urn:uuid:` —
+  never invent an ISBN.
+
+### Shared sanitiser (`XmlSanitizer.kt` — shared with P9)
+
+```kotlin
+object XmlSanitizer {
+    /** Strips XML 1.0 forbidden control chars: 0x00–0x08, 0x0B, 0x0C, 0x0E–0x1F. Keeps tab/LF/CR. */
+    fun stripForbiddenControlChars(text: String): String
+    /** Escapes &, <, >, ", ' for XML text and attribute values. */
+    fun escapeXml(text: String): String
+    /** Both, in the right order: strip first, then escape. */
+    fun sanitize(text: String): String
+}
+```
+
+Both exporters call `sanitize()` on **every** text node and attribute value before
+writing. The sanitiser lives in this plan's file list because P8 is built first in
+the P8/P9 order (audit §6: P7/P8/P9 after P6); P9 consumes it unchanged. If P9
+lands first, the file lands there instead — the file is owned once, by whichever
+plan lands first, and the other plan's spec is updated to point at it.
+
+## Wiring (UI + request — same pattern as P7)
+
+- `MemoirExportRequest.format` (`ExportFormat` enum, default `MARKDOWN`) is added
+  by whichever of P7/P8/P9 lands first; P8 adds the `EPUB` branch only.
+- `MainActivity.kt:74-87` branches the `CreateDocument` MIME
+  (`"application/epub+zip"` for EPUB) and the suggested filename
+  (`"memoirforge-export.epub"`).
+- `ui/MemoirViewModel.kt:169-190` (`export()`) branches on `request.format` inside
+  the same `run {}` block, so under P3 Shape A the EPUB export inherits the
+  orb-gate exemption automatically (same entry point — do not re-decide it here).
+- The staged write path (`MemoirStudio.writeExport`, `:470-491`) is format-agnostic:
+  EPUB bytes are staged, `fsync`'d, and SHA-256-verified exactly like Markdown.
+
+## Acceptance criteria + tests (audit plan, expanded)
+
+1. **OCF-order unit test, exactly as the handbook's Pack 9 prompt prescribes**
+   (`editor/EpubMemoirExporterTest.kt`, new): build an EPUB from the golden
+   fixture manuscript and assert entry #0 is `mimetype`, method `ZIP_STORED`,
+   exactly 20 bytes (`application/epub+zip`, no trailing newline), and
+   `META-INF/container.xml` is present and points at `EPUB/package.opf`.
+2. **Manifest/spine completeness test:** every file under `EPUB/` in the ZIP is
+   listed in the OPF `<manifest>` with the correct `media-type`, and the
+   `<spine>` order equals chapter order (plus unbound/appendix files in block
+   order). Both directions are asserted (no unlisted file, no listed-but-absent file).
+3. **Malformed-input test:** verbatim text containing `&`, `<`, `>`, control chars
+   (0x00–0x1F), and emoji produces well-formed XHTML — asserted by parsing every
+   emitted `.xhtml` file with a strict XML parser in the test (not by string
+   matching). Control chars are stripped, tab/LF/CR are kept.
+4. **Nav test:** `nav.xhtml` lists every chapter/section in spine order; hrefs
+   resolve to emitted files; `anchorId`s are identical between pseudonym-on and
+   pseudonym-off exports.
+5. **Metadata test:** `dcterms:modified` is a UTC ISO-8601 timestamp equal to the
+   pinned `exportedAt`; `dc:language` is `"en"` until P10; `dc:creator` is omitted
+   while the author is empty; `dc:identifier` is a `urn:uuid:` (random per export
+   until P10, stable after — the test asserts the shape, and the P10 PR upgrades
+   it to assert stability).
+6. **Stylesheet test:** `style.css` is present, listed in the manifest, uses only
+   relative `em` units, and declares no `color`/`background`.
+7. **epubcheck (best effort, not a hard gate):** if `epubcheck` is available in CI,
+   run it on the golden EPUB and record the result in the PR body. If it is not
+   available, the JVM structural tests above are the gate and the PR body records
+   that epubcheck was not run (audit §7: on-device/reader acceptance remains
+   Glenn/device-side either way). Do not block the PR on installing epubcheck.
+8. **Existing tests stay green:** golden Markdown fixture, streaming test, and the
+   full `testDebugUnitTest` suite.
+
+### Exact file sites (main `13e67e9`)
+
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/data/BackupRestoreManager.kt:14-16,142-146`
+  (stdlib-ZIP precedent — shape only, not EPUB code).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/editor/MemoirExporter.kt:75-87`
+  (String-only export — replaced as a source, not a dependency).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/core/MemoirStudio.kt:470-491`
+  (`writeExport` staging — format-agnostic, reused).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/MemoirViewModel.kt:169-190`
+  (`export()` — format branch lands here).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/ui/ManuscriptScreen.kt:317-324`
+  (export button — format selector lands here).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/MainActivity.kt:74-87`
+  (SAF picker — MIME/filename branch lands here).
+- `android/app/src/main/kotlin/com/sovereign/memoirforge/data/Models.kt:62-66`
+  (`MemoirExportRequest` — `format` field lands here, if P7 has not already added it).
+- `docs/handbooks/offline_document_publishing_complete_masterbook_3_h06h.pdf`,
+  Pack 4 (OCF rules) and Pack 9 (`test_epub3_ocf_contract`).
+
+### Non-goals
+
+- No PDF/DOCX code (P7/P9). No cover page or cover image (P10). No fixed-layout
+  EPUB (reflowable only — a memoir is flowing text; do not add `rendition:layout-
+  pre-paginated`). No JavaScript, no remote resources, no DRM (EPUB must stay
+  fully offline-readable — a remote font or script would break the offline story).
+- No `dc:identifier` stability until P10 (temporary per-export UUID, flagged above).

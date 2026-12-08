@@ -1,0 +1,58 @@
+﻿12-04 19:28:22.099  8726  8726 I ign.memoirforge: Late-enabling -Xcheck:jni
+12-04 19:28:22.140  8726  8726 I ign.memoirforge: Using generational CollectorTypeCMC GC.
+12-04 19:28:22.218  8726  8726 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-04 19:28:22.891  8726  8726 D nativeloader: Configuring clns-9 for other apk /data/app/~~m1v_rn2RuIEryip_kLOoZQ==/com.sovereign.memoirforge-H2WqjGjtznt8FdL6kil_Vg==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~m1v_rn2RuIEryip_kLOoZQ==/com.sovereign.memoirforge-H2WqjGjtznt8FdL6kil_Vg==/lib/arm64:/data/app/~~m1v_rn2RuIEryip_kLOoZQ==/com.sovereign.memoirforge-H2WqjGjtznt8FdL6kil_Vg==/base.apk!/lib/arm64-v8a, permitted_path=/data:/mnt/expand:/data/user/0/com.sovereign.memoirforge
+12-04 19:28:22.894  8726  8726 D CompatChangeReporter: Compat change id reported: 202956589; UID 10522; state: ENABLED
+12-04 19:28:22.904  8726  8726 I ign.memoirforge: AssetManager2(0xb400006fda6ac728) locale list changing from [] to [en-US]
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment: Currently set values for:
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment: com.sovereign.memoirforge is not listed in per-application setting
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment: ANGLE allowlist from config: 
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment: com.sovereign.memoirforge is not listed in ANGLE allowlist or settings, returning default
+12-04 19:28:22.923  8726  8726 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-04 19:28:22.971  8726  8726 D CompatChangeReporter: Compat change id reported: 279646685; UID 10522; state: ENABLED
+12-04 19:28:22.987  8726  8726 I Typeface: updateThemeFont new=SpaceGrotesk;old=sans-serif;new=SpaceGrotesk-Stacked;old=
+12-04 19:28:23.000  8726  8777 I DisplayManager: Choreographer implicitly registered for the refresh rate.
+12-04 19:28:23.005  8726  8726 I ign.memoirforge: AssetManager2(0xb400006fda6aca28) locale list changing from [] to [en-US]
+12-04 19:28:23.007  8726  8777 D libMEOW : meow new tls: 0xb400006edbca2fc0
+12-04 19:28:23.011  8726  8777 D libMEOW : meow reload base cfg path: na
+12-04 19:28:23.011  8726  8777 D libMEOW : meow reload overlay cfg path: na
+12-04 19:28:23.013  8726  8777 W QT      : qt_process_init() called
+12-04 19:28:23.013  8726  8777 E QT      : [QT]file does not exist
+12-04 19:28:23.013  8726  8777 W QT      : Support!!
+12-04 19:28:23.014  8726  8777 D libMEOW : applied 0 plugin for [com.sovereign.memoirforge].
+12-04 19:28:23.028  8726  8726 E ashmem  : Pinning is deprecated since Android Q. Please use trim or other methods.
+12-04 19:28:23.103  8726  8777 I HWUI    : setGrContext nullptr-->validptr
+12-04 19:28:23.136  8726  8726 D CompatChangeReporter: Compat change id reported: 309578419; UID 10522; state: ENABLED
+12-04 19:28:23.146  8726  8726 D DesktopModeFlags: Toggle override initialized to: OVERRIDE_UNSET
+12-04 19:28:23.175  8726  8792 D nativeloader: Load /data/app/~~m1v_rn2RuIEryip_kLOoZQ==/com.sovereign.memoirforge-H2WqjGjtznt8FdL6kil_Vg==/base.apk!/lib/arm64-v8a/libsqliteJni.so using class loader ns clns-9 (caller=/data/app/~~m1v_rn2RuIEryip_kLOoZQ==/com.sovereign.memoirforge-H2WqjGjtznt8FdL6kil_Vg==/base.apk!6): ok
+12-04 19:28:23.199  8726  8726 D CompatChangeReporter: Compat change id reported: 352594277; UID 10522; state: ENABLED
+12-04 19:28:23.224  8726  8726 D CompatChangeReporter: Compat change id reported: 349153669; UID 10522; state: ENABLED
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Common causes for lock verification issues are non-optimized dex code
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: and incorrect proguard optimizations.
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Method java.lang.Object androidx.compose.runtime.snapshots.SnapshotStateList.mutate(kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-04 19:28:23.754  8726  8726 W ign.memoirforge: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-04 19:28:24.264  8726  8726 E ign.memoirforge: [perfctl] 8726 8726 FPSGO ver:0
+12-04 19:28:24.264  8726  8726 E ign.memoirforge: [perfctl] 0 0 0 0
+12-04 19:28:24.266  8726  8726 D BufferQueueConsumer: [](id:221600000000,api:0,p:-1,c:8726) connect: controlledByApp=false
+12-04 19:28:24.267  8726  8726 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:0) constructor()
+12-04 19:28:24.267  8726  8726 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:0) update width=720 height=1604 format=-1 mTransformHint=0
+12-04 19:28:24.382  8726  8740 I ign.memoirforge: Compiler allocated 5511KB to compile void android.view.ViewRootImpl.performTraversals()
+12-04 19:28:24.586  8726  8777 E HWUI    : fbcNotifySbeRescue error: undefined symbol: fbcNotifySbeRescue
+12-04 19:28:24.586  8726  8777 E HWUI    : fbcNotifyHintFrame error: undefined symbol: fbcNotifyHintFrame
+12-04 19:28:24.586  8726  8777 E HWUI    : updateSbeFeatureOption error: undefined symbol: updateSbeFeatureOption
+12-04 19:28:24.590  8726  8777 I GrallocExtra: gralloc_extra_query:is_SW3D 0
+12-04 19:28:24.591  8726  8777 D BLASTBufferQueue: [VRI[MainActivity]#0](f:0,a:1) acquireNextBufferLocked size=720x1604 mFrameNumber=1 applyTransaction=true mTimestamp=297030946350549(auto) mPendingTransactions.size=0 graphicBufferId=37477884624902 transform=0
+12-04 19:28:24.607  8726  8726 D CompatChangeReporter: Compat change id reported: 312399441; UID 10522; state: ENABLED
+12-04 19:28:24.611  8726  8749 I HWUI    : Davey! duration=1615ms; Flags=1, FrameTimelineVsyncId=103071869, IntendedVsync=297029342488999, Vsync=297029608856999, InputEventId=0, HandleInputStart=297029623887087, AnimationStart=297029623905626, PerformTraversalsStart=297029624164087, DrawStart=297030682456703, FrameDeadline=297029363155666, FrameStartTime=297029623483164, FrameInterval=16648000, WorkloadTarget=20666667, SyncQueued=297030725723703, SyncStart=297030725902857, IssueDrawCommandsStart=297030726008703, SwapBuffers=297030941939395, FrameCompleted=297030958348011, DequeueBufferDuration=12231, QueueBufferDuration=1449846, GpuCompleted=297030945838164, SwapBuffersCompleted=297030958348011, DisplayPresentTime=0, CommandSubmissionCompleted=297030941939395, 
+12-04 19:28:24.643  8726  8726 I Choreographer: Skipped 79 frames!  The application may be doing too much work on its main thread.
+12-04 19:28:24.680  8726  8822 D LibMBrainProxy: Init Paramters
+12-04 19:28:24.681  8726  8822 W ServiceManagerCppClient: Failed to get isDeclared for vendor.mediatek.hardware.mbrain.IMBrain/default: Status(-1, EX_SECURITY): 'SELinux denied for service.'
+12-04 19:28:24.699  8726  8749 I HWUI    : Davey! duration=1360ms; Flags=0, FrameTimelineVsyncId=103071913, IntendedVsync=297029675538977, Vsync=297030990854375, InputEventId=0, HandleInputStart=297030999583395, AnimationStart=297030999584626, PerformTraversalsStart=297031022895472, DrawStart=297031027352011, FrameDeadline=297031011307666, FrameStartTime=297030999285241, FrameInterval=16649562, WorkloadTarget=20666667, SyncQueued=297031029939472, SyncStart=297031030017857, IssueDrawCommandsStart=297031030269934, SwapBuffers=297031033307703, FrameCompleted=297031036189934, DequeueBufferDuration=31076, QueueBufferDuration=536230, GpuCompleted=297031036189934, SwapBuffersCompleted=297031035775395, DisplayPresentTime=0, CommandSubmissionCompleted=297031033307703, 
+12-04 19:28:24.980  8726  8726 D InsetsController: hide(ime(), fromIme=false)
+12-04 19:28:24.980  8726  8726 I ImeTracker: com.sovereign.memoirforge:3d1dd200: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-04 19:28:29.413  8726  9005 D ProfileInstaller: Installing profile for com.sovereign.memoirforge

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.sovereign.memoirforge.persona.PersonaStoreTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-05T01:20:47" hostname="SOVEREIGNMANTLE" time="2.872">
+  <properties/>
+  <testcase name="firstRunMaterializesAllThreeDefaults" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.53"/>
+  <testcase name="editsRemainBufferedUntilExplicitApply" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.261"/>
+  <testcase name="existingUserFilesAreNotOverwrittenByDefaults" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.166"/>
+  <testcase name="oversizeEditsAreRejectedWithoutTouchingDraftOrDisk" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.14"/>
+  <testcase name="hashUsesLengthFramingToAvoidAmbiguousConcatenation" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.368"/>
+  <testcase name="interruptedExplicitApplyRollsForwardOnNextOpen" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.652"/>
+  <testcase name="noOpApplyAndReopenHaveStableHashes" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.138"/>
+  <testcase name="discardRestoresDraftWithoutChangingAppliedFiles" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.102"/>
+  <testcase name="allPersonaFilesParticipateInInvalidation" classname="com.sovereign.memoirforge.persona.PersonaStoreTest" time="0.512"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
