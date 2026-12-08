@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Assets v0.1.0 palette; same values as the hardcoded Compose
+         darkColorScheme in MainActivity. Kept in XML so the launch /
+         splash themes can reference them before any Compose code runs. -->
+    <color name="obsidian">#121318</color>
+    <color name="espresso">#1B1917</color>
+    <color name="gold">#E2B466</color>
+    <color name="amber">#F29E38</color>
+    <color name="parchment">#F4EDE1</color>
+</resources>

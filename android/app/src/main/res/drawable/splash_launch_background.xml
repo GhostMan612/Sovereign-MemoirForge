@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Layer 1 — launch window background. Shown from the moment the
+     launcher tap lands until the first frame (API 26-30, where there is
+     no system splash) and underneath the system splash on API 31+.
+     bg_splash_title is Glenn's supplied title art (assets v0.1.0,
+     768x1376, no text in it — an atmospheric open-book scene), drawn
+     full-bleed over obsidian; the mild stretch on tall screens is
+     invisible on this art and is checked on the Moto G device leg. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/obsidian" />
+    <item>
+        <bitmap
+            android:src="@drawable/bg_splash_title"
+            android:gravity="fill" />
+    </item>
+</layer-list>
