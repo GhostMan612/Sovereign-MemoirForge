@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.paint
@@ -41,8 +45,13 @@ fun PersonaSettingsScreen(
     onDismissDeletePrompt: () -> Unit = {},
     onMigrateLegacyModel: (String) -> Unit = {},
     onMigrateAllLegacy: () -> Unit = {},
-    onMigrateLegacySharedFolder: () -> Unit = {}
+    onMigrateLegacySharedFolder: () -> Unit = {},
+    // NEW-01: binary backup entry points (MainActivity SAF launchers).
+    onExportBackup: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {}
 ) {
+    // NEW-01: restore is confirmed before the SAF picker launches.
+    var showRestoreConfirm by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().paint(painterResource(com.sovereign.memoirforge.R.drawable.bg_tab_settings), contentScale = ContentScale.Crop),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -54,6 +63,9 @@ fun PersonaSettingsScreen(
         }
         // BR-19: the uninstall warning belongs in Settings too, not only on
         // the export card — this is where a user looks before removing the app.
+        // NEW-01: the backup buttons live here, next to the warning that
+        // tells the user to take a binary backup — previously the copy told
+        // them to, with no way to do it.
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,7 +75,45 @@ fun PersonaSettingsScreen(
                         "cast, and persona drafts. There is no cloud backup. Take a binary backup " +
                         "regularly and keep the file somewhere safe.",
                         style = MaterialTheme.typography.bodySmall)
+                    // Database Only is the implemented default (BR-07's media
+                    // scope is a separate decision): the backup holds the
+                    // memoir database — chapters, scenes, cast, utterances,
+                    // open questions — and no audio clips. It is a plaintext
+                    // ZIP, not encrypted (BR-14, decision-gated), so keep it
+                    // somewhere only you can reach.
+                    Text("Binary backup (Database Only): the memoir database, no audio clips. " +
+                        "The file is an unencrypted ZIP — keep it somewhere only you can reach.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onExportBackup, enabled = !state.loading) {
+                            Text("Back up now")
+                        }
+                        OutlinedButton(onClick = { showRestoreConfirm = true }, enabled = !state.loading) {
+                            Text("Restore from backup")
+                        }
+                    }
                 }
+            }
+        }
+        item {
+            if (showRestoreConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showRestoreConfirm = false },
+                    title = { Text("Restore from backup?") },
+                    text = {
+                        Text("This replaces your current vault with the backup's contents. " +
+                            "Anything recorded since that backup was taken will be lost. " +
+                            "Take a fresh backup first if you want to keep it.")
+                    },
+                    confirmButton = {
+                        Button(onClick = { showRestoreConfirm = false; onRestoreBackup() }) {
+                            Text("Restore")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRestoreConfirm = false }) { Text("Cancel") }
+                    }
+                )
             }
         }
         item {

@@ -62,6 +62,17 @@ class BackupRestoreManager(
         const val MANIFEST_ENTRY = "manifest.json"
         const val BACKUP_STAGING_DIR = "backup-staging"
         const val RESTORE_STAGING_DIR = "restore-staging"
+        // NEW-01: the share contract for the Settings backup entry point.
+        // The archive is P1's plaintext ZIP, so the picker advertises
+        // `application/zip` and the file is named `.zip` — never `.sbk`:
+        // `.sbk` is the passphrase-encrypted format from P4 (BR-14,
+        // decision-gated), and naming a plaintext ZIP `.sbk` would promise
+        // encryption that does not exist yet. The restore picker accepts
+        // the ZIP MIME plus a wildcard fallback: a `.zip` saved by another
+        // app or renamed by the user may arrive with a generic MIME type.
+        const val EXPORT_MIME_TYPE = "application/zip"
+        const val EXPORT_FILE_NAME = "memoirforge-backup.zip"
+        val RESTORE_MIME_TYPES = listOf("application/zip", "*/*")
         const val BUFFER_SIZE = 64 * 1024
         const val ZIP_BOMB_RATIO = 100L
         /** `PK\x03\x04` — a ZIP local file header; an empty archive is `PK\x05\x06`. */
