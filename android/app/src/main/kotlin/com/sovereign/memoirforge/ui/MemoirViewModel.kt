@@ -206,7 +206,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
             deleteDestination = { DocumentsContract.deleteDocument(resolver, uri) }
         )
         run {
-            writeExport(request, cacheDir) { staged -> writer.copy(staged, newlyCreated) }
+            writeExportStreaming(request, cacheDir) { staged -> writer.copy(staged, newlyCreated) }
         }
     }
     /**

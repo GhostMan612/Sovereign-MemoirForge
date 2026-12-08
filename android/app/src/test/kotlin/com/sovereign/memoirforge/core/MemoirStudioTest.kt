@@ -267,18 +267,22 @@ class MemoirStudioTest {
         assertTrue(studio.state.value.vault.openLoops.isEmpty())
     }
 
-    // P2 (R-04/R-06): the String export path stages to cacheDir/export-<uuid>.tmp,
-    // fsyncs, verifies byte count + trailing newline + SHA-256, then delivers the
-    // staging file to the sink; the staging file is cleaned up and the success
-    // reply is set only after the sink returns. Metadata is off so the expected
-    // bytes are deterministic (no export timestamp in the output).
-    @Test fun atomicExportWritesVerifiedBytesAndCleansUpStaging() = runTest {
+    // P2 (R-04/R-06) + P12 (R-20): the live export path is streaming —
+    // writeExportStreaming renders chapter-by-chapter into
+    // cacheDir/export-<uuid>.tmp, fsyncs, verifies trailing newline, then
+    // delivers the staging file to the sink; the staging file is cleaned up
+    // and the success reply is set only after the sink returns. Metadata is
+    // off so the expected bytes are deterministic (no export timestamp in
+    // the output). The old String path (writeExport) no longer exists, so
+    // every export scenario below drives the streaming entry point — that
+    // is the proof the live path streams.
+    @Test fun streamingExportWritesVerifiedBytesAndCleansUpStaging() = runTest {
         studio.initialize()
         seedExportFixture()
         val cache = temporary.newFolder("cache")
         val request = MemoirExportRequest("Our Story", includeMetadata = false)
         val sink = ByteArrayOutputStream()
-        studio.writeExport(request, cache) { staged ->
+        studio.writeExportStreaming(request, cache) { staged ->
             staged.inputStream().use { it.copyTo(sink) }
         }
         assertNull(studio.state.value.error)
@@ -290,12 +294,12 @@ class MemoirStudioTest {
         assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
 
-    @Test fun midCopyFaultSurfacesIncompleteExportAndCleansUpStaging() = runTest {
+    @Test fun streamingMidCopyFaultSurfacesIncompleteExportAndCleansUpStaging() = runTest {
         studio.initialize()
         seedExportFixture()
         val cache = temporary.newFolder("cache")
         val request = MemoirExportRequest("Our Story", includeMetadata = false)
-        studio.writeExport(request, cache) { staged ->
+        studio.writeExportStreaming(request, cache) { staged ->
             staged.inputStream().use { it.copyTo(FaultingOutputStream(afterBytes = 10)) }
         }
         assertEquals(
@@ -306,11 +310,11 @@ class MemoirStudioTest {
         assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
 
-    @Test fun renderFailureNeverTouchesTheSinkOrLeavesStaging() = runTest {
+    @Test fun streamingRenderFailureNeverTouchesTheSinkOrLeavesStaging() = runTest {
         studio.initialize()
         val cache = temporary.newFolder("cache")
         var sinkInvoked = false
-        studio.writeExport(MemoirExportRequest("Our Story", chapterId = 999L), cache) {
+        studio.writeExportStreaming(MemoirExportRequest("Our Story", chapterId = 999L), cache) {
             sinkInvoked = true
         }
         assertTrue(studio.state.value.error?.contains("no longer exists") == true)

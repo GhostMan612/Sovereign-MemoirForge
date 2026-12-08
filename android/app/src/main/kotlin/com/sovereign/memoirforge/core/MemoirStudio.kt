@@ -30,13 +30,11 @@ import com.sovereign.memoirforge.persona.PersonaFile
 import com.sovereign.memoirforge.persona.PersonaStore
 import com.sovereign.memoirforge.voice.*
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStreamWriter
 import java.io.RandomAccessFile
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -627,33 +625,20 @@ class MemoirStudio(
         memoir.updateScene(memoir.scenes().single { it.id == id }.copy(title = title, polishedMd = markdown))
     }
 
-    suspend fun writeExport(request: MemoirExportRequest, cacheDir: File, write: (File) -> Unit) =
-        operation(refreshVault = false) {
-            // Render phase: any failure here means the user file was never touched.
-            val markdown = MemoirExporter.export(memoir.snapshot(), request)
-            val bytes = markdown.toByteArray(Charsets.UTF_8)
-            val expectedSha = bytes.sha256Hex()
-            val staging = stageExport(cacheDir) { out -> out.write(bytes) }
-            try {
-                require(staging.length() == bytes.size.toLong()) {
-                    "Export staging file is ${staging.length()} bytes, expected ${bytes.size}"
-                }
-                require(staging.sha256Hex() == expectedSha) {
-                    "Export staging file failed SHA-256 verification"
-                }
-                deliverStaged(staging, write)
-            } finally {
-                staging.delete()
-            }
-            _state.value = _state.value.copy(reply = "Exported ${request.title.ifBlank { "the memoir" }} " +
-                "with ${request.chapterId?.let { "the selected chapter" } ?: "all chapters"}.")
-        }
-
-    // P12 (R-20): streaming twin of writeExport. Renders chapter-by-chapter straight
-    // into the staging file — the whole document never exists as one String — then
-    // delivers the verified staging file the same way. Output bytes are identical to
-    // writeExport for the same input. The UI keeps the writeExport path for now; this
-    // is the bounded-RAM path for large vaults when the UI switches to it.
+    // P12 (R-20): the live export path. Renders chapter-by-chapter straight
+    // into the staging file — the whole document never exists as one String —
+    // then delivers the verified staging file the same way. Output bytes are
+    // identical to MemoirExporter.export for the same input (pinned by
+    // streamingExportMatchesStringExportByteForByte). The old String path
+    // (writeExport) was removed with this wiring: it held the full String +
+    // full byte[] in RAM alongside the staging file, and no caller may
+    // reintroduce it — there is now exactly one export entry point.
+    // Trade-off, recorded honestly: the String path SHA-256-verified the
+    // staging file against the in-RAM bytes; that check cannot exist on a
+    // streaming path (it would need the bytes in RAM). The staging file is
+    // still fsync'd and verified non-empty with a trailing newline before
+    // delivery (stageExport), and a write failure during render throws
+    // before the sink is ever opened.
     suspend fun writeExportStreaming(request: MemoirExportRequest, cacheDir: File, write: (File) -> Unit) =
         operation(refreshVault = false) {
             val staging = stageExport(cacheDir) { out ->
@@ -809,21 +794,3 @@ class MemoirStudio(
         _state.value = _state.value.copy(orb = next)
     }
 }
-
-// SHA-256 helpers for export staging verification (P2, R-04). Hex encoding matches
-// ModelStorageManager: lowercase, two digits per byte, no locale dependence.
-private fun ByteArray.sha256Hex(): String =
-    MessageDigest.getInstance("SHA-256").digest(this).toHex()
-
-private fun File.sha256Hex(): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    FileInputStream(this).use { input ->
-        val buffer = ByteArray(8192)
-        var read: Int
-        while (input.read(buffer).also { read = it } >= 0) digest.update(buffer, 0, read)
-    }
-    return digest.digest().toHex()
-}
-
-private fun ByteArray.toHex(): String =
-    joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
