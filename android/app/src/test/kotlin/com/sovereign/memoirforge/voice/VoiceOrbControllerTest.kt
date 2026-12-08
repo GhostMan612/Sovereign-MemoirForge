@@ -27,6 +27,7 @@ class VoiceOrbControllerTest {
         var focus = false
         var callActive = false
         var recorderStarts = 0
+        var graceStarts = 0
         var recorderAborts = 0
         var finishInterruptedCalls = 0
         var clipFileExists = false
@@ -36,6 +37,7 @@ class VoiceOrbControllerTest {
         var playbackStops = 0
         var monitorStops = 0
         var startsFail = false
+        var graceStartsFail = false
         var answer: String? = "Which winter was that?"
         var readbackText = "Readback RAW"
         var gate: CompletableDeferred<Unit>? = null
@@ -47,8 +49,14 @@ class VoiceOrbControllerTest {
         val saved = mutableListOf<Pair<String, AudioClip?>>()
         val recorder = object : VoiceRecorder {
             override fun start(sessionId: Long) {
-                check(!recording && !recognizing && !speaking && !evaluating)
+                check(!recording && !recognizing && !evaluating)
+                // m-03 grace: a start while speaking is the early grace
+                // recording, not an overlap — the recorder itself is idle
+                // (nothing else is recording); the real AudioVaultRecorder
+                // only forbids a start while a recording is already active.
+                if (speaking && graceStartsFail) error("low storage")
                 if (startsFail) error("low storage")
+                if (speaking) graceStarts++
                 recording = true
                 recorderStarts++
                 clipFileExists = true
@@ -532,12 +540,140 @@ class VoiceOrbControllerTest {
         runCurrent()
         h.finalText()
         runCurrent()
-        assertEquals(1, h.recorderStarts)
+        // m-03 grace: the second start is the early grace recording during
+        // SPEAKING, not the next turn — the next turn starts only after
+        // the readback ends.
+        assertEquals(2, h.recorderStarts)
+        assertEquals(1, h.graceStarts)
         assertTrue(h.speaking)
         h.ttsDone()
         runCurrent()
+        // The grace clip was discarded at the end of the readback (one
+        // abort), then the hands-free loop started the next turn fresh.
+        assertEquals(3, h.recorderStarts)
+        assertEquals(1, h.recorderAborts)
+        assertTrue(h.recording)
+        h.controller.onStop()
+    }
+
+    // m-03 (barge-in grace): the recorder starts BEFORE the onset gate
+    // confirms, and the gate's barge-in keeps that recording instead of
+    // starting a fresh one — the utterance head is not clipped.
+    @Test fun bargeInKeepsTheGraceRecordingInsteadOfStartingFresh() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertEquals(2, h.recorderStarts)
+        assertEquals(1, h.graceStarts)
+        assertTrue(h.recording)
+        assertTrue(h.clipFileExists)
+        h.voiceOnset!!.invoke()
+        runCurrent()
+        // No fresh start, no discard: the same grace clip carries the turn.
+        assertEquals(2, h.recorderStarts)
+        assertEquals(0, h.recorderAborts)
+        assertTrue(h.recording)
+        assertTrue(h.clipFileExists)
+        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
+        assertFalse(h.speaking)
+        // The turn completes on the grace clip. (saved already holds the
+        // first turn's "The porch was cold." — the barged-in turn is the
+        // second entry.)
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        assertTrue(h.recognizing)
+        h.finalText("Barged-in words.")
+        runCurrent()
+        assertEquals(2, h.saved.size)
+        assertEquals("Barged-in words.", h.saved.last().first)
+        assertNotNull(h.saved.last().second)
+        h.controller.onStop()
+    }
+
+    // m-03: no voice follows the readback, so the grace clip is discarded
+    // when the readback ends — and the discard sits between the grace
+    // start and the next turn's fresh start.
+    @Test fun graceRecordingIsDiscardedWhenNoVoiceFollowsTheReadback() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertEquals(2, h.recorderStarts)
+        assertEquals(1, h.graceStarts)
+        assertTrue(h.clipFileExists)
+        h.ttsDone()
+        runCurrent()
+        assertEquals(3, h.recorderStarts)
+        assertEquals(1, h.recorderAborts)
+        assertTrue(h.recording)
+        assertTrue(h.clipFileExists)
+        val starts = h.events.mapIndexedNotNull { i, e -> if (e == "recorder.start") i else null }
+        val abort = h.events.indexOf("recorder.abort")
+        assertEquals(3, starts.size)
+        assertTrue(starts[1] < abort && abort < starts[2])
+        h.controller.onStop()
+    }
+
+    // m-03: a lifecycle stop during the grace recording discards the
+    // unconfirmed clip — the M-01 keep applies to a turn the user was
+    // recording, not to a speculative early start nobody spoke into.
+    @Test fun lifecycleStopDuringGraceDiscardsTheUnconfirmedClip() = runTest {
+        val h = harness()
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        assertEquals(1, h.graceStarts)
+        assertTrue(h.recording)
+        h.controller.onStop()
+        runCurrent()
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertFalse(h.recording)
+        assertEquals(1, h.recorderAborts)
+        assertEquals(0, h.finishInterruptedCalls)
+        assertFalse(h.clipFileExists)
+        assertNull(h.controller.state.value.pendingClip)
+        assertEquals("Stopped. Completed clips and saved memories are kept.",
+            h.controller.state.value.status)
+    }
+
+    // m-03: a failed grace start degrades to the old gate-only barge-in —
+    // the turn still reaches SPEAKING and the gate still starts a fresh
+    // recording when it fires.
+    @Test fun graceStartFailureFallsBackToGateOnlyBargeIn() = runTest {
+        val h = harness()
+        h.graceStartsFail = true
+        h.controller.start(true)
+        runCurrent()
+        h.controller.finishTurn()
+        advanceTimeBy(100)
+        runCurrent()
+        h.finalText()
+        runCurrent()
+        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
+        assertEquals(1, h.recorderStarts)
+        assertEquals(0, h.graceStarts)
+        assertFalse(h.recording)
+        h.voiceOnset!!.invoke()
+        runCurrent()
         assertEquals(2, h.recorderStarts)
         assertTrue(h.recording)
+        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
         h.controller.onStop()
     }
 
