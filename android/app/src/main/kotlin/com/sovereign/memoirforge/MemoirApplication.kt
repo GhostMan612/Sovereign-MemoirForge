@@ -90,7 +90,7 @@ class MemoirApplication : Application() {
                 val engine = LlamaCppMemoirEngine(JniMemoirBridge(), deterministic,
                     AndroidDeviceConditions(this), models, schema, sharedModels = sharedModels)
                 return MemoirStudio(memoir, lexicalDb, persona, engine, models, AndroidDeviceConditions(this),
-                    sharedModels = sharedModels, sharedCacheDir = cacheDir,
+                    sharedModels = sharedModels,
                     audioVaultDir = File(filesDir, "memoir_vault/audio"))
                     .also {
                         studio = it

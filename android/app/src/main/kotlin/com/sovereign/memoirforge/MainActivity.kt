@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                     NavigationBar {
                         listOf("Orb", "Vault", "Manuscript", "Settings").forEach { target ->
                             NavigationBarItem(selected = page == target,
-                                onClick = { model.stopAudio(); destination.value = target },
+                                onClick = { model.pauseAudioForNavigation(); destination.value = target },
                                 icon = { Text(when (target) {
                                     "Orb" -> "◉"
                                     "Vault" -> "▤"
@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
                                 onSetupSharedFolder = { sharedFolderPicker.launch(model.sharedFolderInitialUri()) },
                                 onRescanSharedFolder = model::rescanSharedStore,
                                 onLoadSharedModel = model::loadSharedModel,
-                                onDownloadSharedModel = model::downloadSharedModel,
+                                onOpenModelPage = model::openModelPage,
                                 onDeleteSharedModel = model::requestDeleteSharedModel,
                                 onConfirmDeleteSharedModel = model::confirmDeleteSharedModel,
                                 onDismissDeletePrompt = model::dismissDeletePrompt,
@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DeepLinkDestination.fromUri(intent.dataString)?.let { target ->
-            model.stopAudio()
+            model.pauseAudioForNavigation()
             destination.value = target
         }
     }

@@ -27,7 +27,6 @@ class VoiceOrbControllerTest {
         var focus = false
         var callActive = false
         var recorderStarts = 0
-        var graceStarts = 0
         var recorderAborts = 0
         var finishInterruptedCalls = 0
         var clipFileExists = false
@@ -37,7 +36,6 @@ class VoiceOrbControllerTest {
         var playbackStops = 0
         var monitorStops = 0
         var startsFail = false
-        var graceStartsFail = false
         var answer: String? = "Which winter was that?"
         var readbackText = "Readback RAW"
         var discardKeepsFile = false
@@ -51,13 +49,10 @@ class VoiceOrbControllerTest {
         val recorder = object : VoiceRecorder {
             override fun start(sessionId: Long) {
                 check(!recording && !recognizing && !evaluating)
-                // m-03 grace: a start while speaking is the early grace
-                // recording, not an overlap — the recorder itself is idle
-                // (nothing else is recording); the real AudioVaultRecorder
-                // only forbids a start while a recording is already active.
-                if (speaking && graceStartsFail) error("low storage")
+                // #2 (audit): the microphone must never open while the
+                // readback is still speaking.
+                check(!speaking) { "recorder started while TTS was speaking" }
                 if (startsFail) error("low storage")
-                if (speaking) graceStarts++
                 recording = true
                 recorderStarts++
                 clipFileExists = true
@@ -330,6 +325,10 @@ class VoiceOrbControllerTest {
         assertFalse(h.focus)
         assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
         runCurrent()
+        // #2: the microphone opens only after the post-TTS settle window.
+        assertFalse(h.recording)
+        advanceTimeBy(POST_TTS_SETTLE_MS)
+        runCurrent()
         assertTrue(h.recording)
         assertEquals(2, h.recorderStarts)
         assertTrue(h.events.lastIndexOf("tts.stop") < h.events.lastIndexOf("recorder.start"))
@@ -343,9 +342,12 @@ class VoiceOrbControllerTest {
         val h = harness()
         speaking(h)
         h.controller.start()
+        assertFalse(h.speaking)
+        runCurrent()
+        assertFalse(h.recording)
+        advanceTimeBy(POST_TTS_SETTLE_MS)
         runCurrent()
         assertTrue(h.recording)
-        assertFalse(h.speaking)
         assertEquals(2, h.recorderStarts)
         h.controller.onStop()
     }
@@ -561,124 +563,22 @@ class VoiceOrbControllerTest {
         runCurrent()
         h.finalText()
         runCurrent()
-        // m-03 grace: the second start is the early grace recording during
-        // SPEAKING, not the next turn — the next turn starts only after
-        // the readback ends.
-        assertEquals(2, h.recorderStarts)
-        assertEquals(1, h.graceStarts)
+        // #2: no early recording during the readback; the next hands-free
+        // turn starts only after the readback ends.
+        assertEquals(1, h.recorderStarts)
         assertTrue(h.speaking)
         h.ttsDone()
         runCurrent()
-        // The grace clip was discarded at the end of the readback (one
-        // abort), then the hands-free loop started the next turn fresh.
-        assertEquals(3, h.recorderStarts)
-        assertEquals(1, h.recorderAborts)
-        assertTrue(h.recording)
-        h.controller.onStop()
-    }
-
-    // m-03 (barge-in grace): the recorder starts BEFORE the onset gate
-    // confirms, and the gate's barge-in keeps that recording instead of
-    // starting a fresh one — the utterance head is not clipped.
-    @Test fun bargeInKeepsTheGraceRecordingInsteadOfStartingFresh() = runTest {
-        val h = harness()
-        h.controller.start(true)
-        runCurrent()
-        h.controller.finishTurn()
-        advanceTimeBy(100)
-        runCurrent()
-        h.finalText()
-        runCurrent()
-        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
         assertEquals(2, h.recorderStarts)
-        assertEquals(1, h.graceStarts)
         assertTrue(h.recording)
-        assertTrue(h.clipFileExists)
-        h.voiceOnset!!.invoke()
-        runCurrent()
-        // No fresh start, no discard: the same grace clip carries the turn.
-        assertEquals(2, h.recorderStarts)
-        assertEquals(0, h.recorderAborts)
-        assertTrue(h.recording)
-        assertTrue(h.clipFileExists)
-        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
-        assertFalse(h.speaking)
-        // The turn completes on the grace clip. (saved already holds the
-        // first turn's "The porch was cold." — the barged-in turn is the
-        // second entry.)
-        h.controller.finishTurn()
-        advanceTimeBy(100)
-        runCurrent()
-        assertTrue(h.recognizing)
-        h.finalText("Barged-in words.")
-        runCurrent()
-        assertEquals(2, h.saved.size)
-        assertEquals("Barged-in words.", h.saved.last().first)
-        assertNotNull(h.saved.last().second)
         h.controller.onStop()
     }
 
-    // m-03: no voice follows the readback, so the grace clip is discarded
-    // when the readback ends — and the discard sits between the grace
-    // start and the next turn's fresh start.
-    @Test fun graceRecordingIsDiscardedWhenNoVoiceFollowsTheReadback() = runTest {
+    // #2 (audit): a barge-in interrupts TTS first and opens the microphone
+    // only after the settle window, so the orb's own prompt can never be
+    // transcribed as the user's memory.
+    @Test fun bargeInInterruptsTtsThenWaitsTheSettleWindowBeforeRecording() = runTest {
         val h = harness()
-        h.controller.start(true)
-        runCurrent()
-        h.controller.finishTurn()
-        advanceTimeBy(100)
-        runCurrent()
-        h.finalText()
-        runCurrent()
-        assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
-        assertEquals(2, h.recorderStarts)
-        assertEquals(1, h.graceStarts)
-        assertTrue(h.clipFileExists)
-        h.ttsDone()
-        runCurrent()
-        assertEquals(3, h.recorderStarts)
-        assertEquals(1, h.recorderAborts)
-        assertTrue(h.recording)
-        assertTrue(h.clipFileExists)
-        val starts = h.events.mapIndexedNotNull { i, e -> if (e == "recorder.start") i else null }
-        val abort = h.events.indexOf("recorder.abort")
-        assertEquals(3, starts.size)
-        assertTrue(starts[1] < abort && abort < starts[2])
-        h.controller.onStop()
-    }
-
-    // m-03: a lifecycle stop during the grace recording discards the
-    // unconfirmed clip — the M-01 keep applies to a turn the user was
-    // recording, not to a speculative early start nobody spoke into.
-    @Test fun lifecycleStopDuringGraceDiscardsTheUnconfirmedClip() = runTest {
-        val h = harness()
-        h.controller.start(true)
-        runCurrent()
-        h.controller.finishTurn()
-        advanceTimeBy(100)
-        runCurrent()
-        h.finalText()
-        runCurrent()
-        assertEquals(1, h.graceStarts)
-        assertTrue(h.recording)
-        h.controller.onStop()
-        runCurrent()
-        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
-        assertFalse(h.recording)
-        assertEquals(1, h.recorderAborts)
-        assertEquals(0, h.finishInterruptedCalls)
-        assertFalse(h.clipFileExists)
-        assertNull(h.controller.state.value.pendingClip)
-        assertEquals("Stopped. Completed clips and saved memories are kept.",
-            h.controller.state.value.status)
-    }
-
-    // m-03: a failed grace start degrades to the old gate-only barge-in —
-    // the turn still reaches SPEAKING and the gate still starts a fresh
-    // recording when it fires.
-    @Test fun graceStartFailureFallsBackToGateOnlyBargeIn() = runTest {
-        val h = harness()
-        h.graceStartsFail = true
         h.controller.start(true)
         runCurrent()
         h.controller.finishTurn()
@@ -688,15 +588,46 @@ class VoiceOrbControllerTest {
         runCurrent()
         assertEquals(OrbState.SPEAKING, h.controller.state.value.orb)
         assertEquals(1, h.recorderStarts)
-        assertEquals(0, h.graceStarts)
-        assertFalse(h.recording)
+        assertTrue(h.speaking)
         h.voiceOnset!!.invoke()
+        runCurrent()
+        assertFalse(h.speaking)
+        assertEquals(1, h.recorderStarts)
+        advanceTimeBy(POST_TTS_SETTLE_MS - 1)
+        runCurrent()
+        assertEquals(1, h.recorderStarts)
+        advanceTimeBy(1)
         runCurrent()
         assertEquals(2, h.recorderStarts)
         assertTrue(h.recording)
-        assertEquals(OrbState.LISTENING, h.controller.state.value.orb)
         h.controller.onStop()
     }
+
+    // #8 (M-01): switching tabs during a recording keeps the partial clip
+    // recoverable instead of deleting it (only the explicit Stop deletes).
+    @Test fun navigationDuringRecordingKeepsThePartialClip() = runTest {
+        val h = harness()
+        h.controller.start()
+        runCurrent()
+        assertTrue(h.recording)
+        h.controller.pauseForNavigation()
+        runCurrent()
+        assertFalse(h.recording)
+        assertEquals(OrbState.IDLE, h.controller.state.value.orb)
+        assertNotNull(h.controller.state.value.pendingClip)
+        assertEquals("Recording interrupted — clip kept, retry transcription or type it.",
+            h.controller.state.value.status)
+        assertTrue(h.clipFileExists)
+    }
+
+    // #2 (audit): the readback owns the microphone until it is interrupted;
+    // there is no speculative recording during TTS any more.
+
+
+
+
+
+
 
     @Test fun lightweightVoiceOnsetCancelsTtsWithoutRunningSttConcurrently() = runTest {
         val h = harness()
@@ -710,6 +641,10 @@ class VoiceOrbControllerTest {
         h.voiceOnset!!.invoke()
         assertFalse(h.speaking)
         assertFalse(h.recognizing)
+        runCurrent()
+        // #2: the recorder waits out the post-TTS settle window.
+        assertFalse(h.recording)
+        advanceTimeBy(POST_TTS_SETTLE_MS)
         runCurrent()
         assertTrue(h.recording)
         h.controller.onStop()

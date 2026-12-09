@@ -33,7 +33,7 @@ data class ModelSuggestion(
     val expectedRamBytes: Long
 )
 
-enum class SuggestionAction { PRESENT, DOWNLOAD }
+enum class SuggestionAction { PRESENT, ACQUIRE }
 
 sealed interface SuggestionResult {
     data class Suggest(val suggestion: ModelSuggestion) : SuggestionResult
@@ -125,7 +125,7 @@ object ModelSuggester {
             return SuggestionResult.Suggest(
                 ModelSuggestion(
                     model = best,
-                    action = SuggestionAction.DOWNLOAD,
+                    action = SuggestionAction.ACQUIRE,
                     reason = "No fitting model is in the shared folder yet. " +
                         "${best.displayName} is the smallest approved model that fits " +
                         "this ${tier.name} device (${formatBytes(best.bytes)} download, " +

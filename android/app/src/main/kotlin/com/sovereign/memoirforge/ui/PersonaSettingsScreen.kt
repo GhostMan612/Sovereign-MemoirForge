@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.paint
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.sovereign.memoirforge.ai.ApprovedModel
 import com.sovereign.memoirforge.ai.MissingReason
 import com.sovereign.memoirforge.ai.ModelCatalog
 import com.sovereign.memoirforge.ai.ModelSuggester
@@ -39,7 +38,7 @@ fun PersonaSettingsScreen(
     onSetupSharedFolder: () -> Unit = {},
     onRescanSharedFolder: () -> Unit = {},
     onLoadSharedModel: (ScannedModel) -> Unit = {},
-    onDownloadSharedModel: (ApprovedModel) -> Unit = {},
+    onOpenModelPage: (String) -> Unit = {},
     onDeleteSharedModel: (String) -> Unit = {},
     onConfirmDeleteSharedModel: () -> Unit = {},
     onDismissDeletePrompt: () -> Unit = {},
@@ -228,12 +227,11 @@ fun PersonaSettingsScreen(
                             Text("No models in the shared folder yet.", style = MaterialTheme.typography.bodySmall)
                         }
                         // D14 missing-model scan: catalog models absent from the
-                        // shared folder, or present with a wrong size/hash
-                        // (re-download/verify — never shown as present). Each
-                        // entry shows fit info and has its own Download
-                        // button; the suggester's recommendation is
-                        // highlighted when it is missing. Nothing here
-                        // downloads without a tap.
+                        // shared folder, or present with a wrong size/hash.
+                        // Acquisition is outside the app (zero INTERNET): each
+                        // entry opens its exact GGUF file URL in the browser,
+                        // and the file comes back through the SAF import
+                        // picker. Nothing is fetched by the app itself.
                         if (shared.missing.isNotEmpty()) {
                             Text("Missing from the shared folder:", style = MaterialTheme.typography.titleSmall)
                             shared.missing.forEach { entry ->
@@ -249,9 +247,9 @@ fun PersonaSettingsScreen(
                                                 MissingReason.ABSENT ->
                                                     "Not in the shared folder."
                                                 MissingReason.WRONG_SIZE ->
-                                                    "In the shared folder with the wrong size — re-download."
+                                                    "In the shared folder with the wrong size — delete it, then download again."
                                                 MissingReason.WRONG_HASH ->
-                                                    "In the shared folder but failed verification — re-download."
+                                                    "In the shared folder but failed verification — delete it, then download again."
                                             } + " ${ModelSuggester.formatBytes(entry.spec.sizeBytes)} download · " +
                                                 "~${ModelSuggester.formatBytes(entry.expectedRamBytes)} RAM · " +
                                                 if (entry.fitsThisDevice) "fits this device"
@@ -259,9 +257,9 @@ fun PersonaSettingsScreen(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
-                                    Button(onClick = { onDownloadSharedModel(entry.spec) },
-                                        enabled = !state.loading && state.orb == OrbState.IDLE) {
-                                        Text("Download")
+                                    Button(onClick = { onOpenModelPage(entry.spec.downloadUrl) },
+                                        enabled = !state.loading) {
+                                        Text("Open in browser")
                                     }
                                 }
                             }
@@ -270,22 +268,18 @@ fun PersonaSettingsScreen(
                             Text("$name: unrecognized — never suggested or loaded.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        if (shared.suggestion?.action == SuggestionAction.DOWNLOAD) {
-                            val downloadSuggestion = shared.suggestion
-                            if (downloadSuggestion != null) {
+                        if (shared.suggestion?.action == SuggestionAction.ACQUIRE) {
+                            val acquireSuggestion = shared.suggestion
+                            if (acquireSuggestion != null) {
                                 val spec = ModelCatalog.approved.firstOrNull {
-                                    it.fileName == downloadSuggestion.model.fileName
+                                    it.fileName == acquireSuggestion.model.fileName
                                 }
                                 if (spec != null) {
-                                    Button(onClick = { onDownloadSharedModel(spec) },
-                                        enabled = !state.loading && state.orb == OrbState.IDLE) {
-                                        Text("Download ${downloadSuggestion.model.displayName}")
+                                    Button(onClick = { onOpenModelPage(spec.downloadUrl) },
+                                        enabled = !state.loading) {
+                                        Text("Open ${acquireSuggestion.model.displayName} in browser")
                                     }
                                 }
-                            }
-                            shared.downloadProgress?.let { progress ->
-                                Text("Downloading… ${(progress * 100).toInt()}%",
-                                    style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -142,7 +142,7 @@ class ProjectContractTest {
             "android/app/src/main/kotlin/com/sovereign/memoirforge/MainActivity.kt"
         ).readText()
         val onNewIntent = activity.substringAfter("override fun onNewIntent")
-        assertTrue(onNewIntent.indexOf("DeepLinkDestination.fromUri") < onNewIntent.indexOf("model.stopAudio()"))
+        assertTrue(onNewIntent.indexOf("DeepLinkDestination.fromUri") < onNewIntent.indexOf("model.pauseAudioForNavigation()"))
         val application = File(
             repositoryRoot,
             "android/app/src/main/kotlin/com/sovereign/memoirforge/MemoirApplication.kt"
