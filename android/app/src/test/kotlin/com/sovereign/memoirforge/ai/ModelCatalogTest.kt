@@ -55,4 +55,18 @@ class ModelCatalogTest {
             assertTrue(spec.fileName.endsWith(".gguf"))
         }
     }
+
+    // Zero-INTERNET acquisition: the app only ever opens these URLs in a
+    // browser, so every catalog URL must be the exact GGUF file, never a
+    // repo homepage (which would hand the user an HTML page).
+    @Test fun everyApprovedUrlIsTheExactGgufFile() {
+        for (spec in ModelCatalog.approved) {
+            assertTrue("Not a HuggingFace URL: ${spec.downloadUrl}",
+                spec.downloadUrl.startsWith("https://huggingface.co/"))
+            assertTrue("URL is not a /resolve/main/ file URL: ${spec.downloadUrl}",
+                spec.downloadUrl.contains("/resolve/main/"))
+            assertTrue("URL does not end with the pinned file name: ${spec.downloadUrl}",
+                spec.downloadUrl.endsWith("/resolve/main/${spec.fileName}"))
+        }
+    }
 }

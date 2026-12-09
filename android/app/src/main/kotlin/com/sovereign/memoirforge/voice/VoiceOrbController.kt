@@ -83,6 +83,13 @@ internal fun ttsTimeoutMs(text: String): Long {
     return (chunks * 20_000L + 30_000L).coerceAtLeast(180_000L)
 }
 
+/**
+ * #2 (audit): after a barge-in interrupts the readback, the microphone opens
+ * only after this settle window, so the orb's own voice can never be captured
+ * as the user's. Injectable through [VoiceOrbController]'s settle lambda.
+ */
+internal const val POST_TTS_SETTLE_MS = 150L
+
 class VoiceOrbController(
     private val scope: CoroutineScope,
     private val recorder: VoiceRecorder,
@@ -93,7 +100,8 @@ class VoiceOrbController(
     private val stopPlayback: () -> Unit = {},
     private val onset: VoiceOnsetMonitor = NoVoiceOnsetMonitor,
     private val callActive: () -> Boolean = { false },
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val settle: suspend (Long) -> Unit = { delay(it) }
 ) {
     private val machine = OrbStateMachine()
     private val _state = MutableStateFlow(VoiceOrbState())
@@ -104,16 +112,6 @@ class VoiceOrbController(
     private var generation = 0L
     private var task: Job? = null
     private var finishRequested = false
-    /**
-     * m-03 (barge-in grace): true while the recorder is running on an
-     * early grace clip started during SPEAKING, before the onset gate (or
-     * a tap) confirmed a barge-in. Read on the onset-callback thread as
-     * well as the task coroutine, so it is volatile. Owned by exactly one
-     * of: the capture loop (takeover), respond()'s discard, stopNow() /
-     * interruptTurn()'s abort — see startGraceRecording /
-     * discardGraceRecording.
-     */
-    @Volatile private var graceRecording = false
 
     fun onForeground() { foreground = true }
     fun clearError() { _state.value = _state.value.copy(error = null) }
@@ -222,16 +220,27 @@ class VoiceOrbController(
     fun bargeIn() {
         if (_state.value.orb != OrbState.SPEAKING) return
         val repeat = _state.value.handsFree
-        // m-03 grace: the recorder may already be running on the early
-        // grace clip — keep it; the capture loop takes it over instead of
-        // starting a fresh recording that would clip the utterance head.
-        val keepGrace = graceRecording
-        invalidateResources(keepRecording = keepGrace)
+        // #2 (audit): never open the microphone while the readback is still
+        // speaking. TTS is interrupted first; the capture loop waits for the
+        // acoustic settle window before starting the recorder, so the orb's
+        // own prompt can never be transcribed and saved as the user's words.
+        invalidateResources()
         machine.bargeIn()
         publish()
         _state.value = _state.value.copy(handsFree = repeat)
-        launchOperation { token -> captureLoop(token, keepRecording = keepGrace) }
+        launchOperation { token ->
+            settle(POST_TTS_SETTLE_MS)
+            checkCurrent(token)
+            captureLoop(token)
+        }
     }
+
+    /**
+     * Tab or deep-link navigation (#8, M-01): preserve an in-progress partial
+     * clip exactly like a lifecycle stop instead of deleting it. The explicit
+     * Stop button keeps its delete semantics through [stopNow].
+     */
+    fun pauseForNavigation() = interruptTurn()
 
     fun submitText(text: String, onSaved: () -> Unit = {}) {
         if (_state.value.orb != OrbState.IDLE) {
@@ -342,17 +351,7 @@ class VoiceOrbController(
         runCatching { onset.stop() }
         runCatching { tts.interruptImmediately() }
         runCatching { stt.cancelImmediately() }
-        // m-03 grace: an unconfirmed grace recording holds no voice the
-        // user committed to — discard it instead of keeping it as a pending
-        // clip (the M-01 keep applies to a turn the user was recording,
-        // not to a speculative early start nobody spoke into).
-        val kept = if (graceRecording) {
-            runCatching { recorder.abort() }
-            graceRecording = false
-            null
-        } else {
-            runCatching { recorder.finishInterrupted() }.getOrNull()
-        }
+        val kept = runCatching { recorder.finishInterrupted() }.getOrNull()
         runCatching { stopPlayback() }
         machine.cancel()
         _state.value = _state.value.copy(orb = OrbState.IDLE, recording = false, handsFree = false,
@@ -390,7 +389,7 @@ class VoiceOrbController(
         }
     }
 
-    private suspend fun captureLoop(token: Long, keepRecording: Boolean = false) {
+    private suspend fun captureLoop(token: Long) {
         do {
             checkCurrent(token)
             check(permissionGranted()) { "Microphone permission is unavailable. Text input remains available." }
@@ -399,20 +398,7 @@ class VoiceOrbController(
             if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
             check(machine.state.value == OrbState.LISTENING)
             finishRequested = false
-            // m-03 grace: re-check the flag at takeover, not just at
-            // bargeIn — respond() may have discarded the grace clip (TTS
-            // ended with no voice) after bargeIn read the flag but before
-            // this loop started. The old task is joined first, so a discard
-            // has already landed by now when it happens at all; a stale
-            // keepRecording with an aborted recorder would make finish()
-            // throw "No recording is active", so a fresh start is the
-            // correct fallback.
-            val keepGrace = keepRecording && graceRecording
-            if (keepGrace) {
-                graceRecording = false
-            } else {
-                recorder.start(sessionId)
-            }
+            recorder.start(sessionId)
             _state.value = _state.value.copy(recording = true, partialTranscript = "",
                 status = "Recording locally. Pause to send the turn.")
             _audioCues.tryEmit(OrbAudioCue.MIC_LISTEN_START)
@@ -485,22 +471,13 @@ class VoiceOrbController(
         // surfaced in the final status instead of silently leaving
         // hands-free barge-in dead.
         val bargeInAvailable = if (_state.value.handsFree) {
-            // m-03 (barge-in grace): start the recorder BEFORE the onset
-            // gate confirms, so the head of a barge-in utterance is
-            // captured instead of clipped. If no voice follows, the clip
-            // is discarded when the readback ends (discardGraceRecording
-            // below); if the gate fires, bargeIn() keeps the recording
-            // and the capture loop takes it over. Best-effort: a failed
-            // start (no permission, no storage) just means barge-in falls
-            // back to the gate-only path. This is the grace variant only —
-            // no pre-roll / ring buffer exists yet; that waits on the
-            // M-02 PCM-capture option.
-            startGraceRecording()
+            // #2 (audit): no grace recording here. The readback owns the
+            // microphone until it is interrupted; the capture loop opens the
+            // recorder only after the post-TTS settle window.
             onset.start { if (generation == token) bargeIn() }
         } else true
         withTimeout(ttsTimeoutMs(reply)) { finished.await() }
         onset.stop()
-        discardGraceRecording()
         checkCurrent(token)
         transition(OrbState.IDLE)
         _state.value = _state.value.copy(status = if (_state.value.handsFree && !bargeInAvailable)
@@ -508,41 +485,13 @@ class VoiceOrbController(
         else "Saved. Ready for the next memory.")
     }
 
-    /**
-     * m-03 (barge-in grace): start the recorder early, while the readback
-     * is still speaking, so the head of a barge-in utterance is captured.
-     * Never throws: any failure leaves graceRecording false and barge-in
-     * works the old gate-only way.
-     */
-    private suspend fun startGraceRecording() {
-        if (graceRecording) return
-        if (!runCatching { permissionGranted() }.getOrDefault(false)) return
-        val sessionId = runCatching { store.ensureSession() }.getOrNull() ?: return
-        if (runCatching { recorder.start(sessionId) }.isSuccess) graceRecording = true
-    }
-
-    /** m-03: discard the unconfirmed grace clip — no voice followed the readback. */
-    private fun discardGraceRecording() {
-        if (!graceRecording) return
-        runCatching { recorder.abort() }
-        graceRecording = false
-    }
-
-    private fun invalidateResources(keepRecording: Boolean = false) {
+    private fun invalidateResources() {
         generation++
         task?.cancel()
         runCatching { onset.stop() }
         runCatching { tts.interruptImmediately() }
         runCatching { stt.cancelImmediately() }
-        if (keepRecording) {
-            // m-03 grace: the recorder started early during SPEAKING and
-            // the capture loop takes it over — aborting here would delete
-            // the head of the barge-in utterance the grace recording
-            // exists to keep.
-        } else {
-            runCatching { recorder.abort() }
-            graceRecording = false
-        }
+        runCatching { recorder.abort() }
         runCatching { stopPlayback() }
     }
 

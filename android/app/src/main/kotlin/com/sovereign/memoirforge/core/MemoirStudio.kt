@@ -15,7 +15,6 @@ import com.sovereign.memoirforge.ai.ModelCatalog
 import com.sovereign.memoirforge.ai.ModelStorageManager
 import com.sovereign.memoirforge.ai.ModelSuggester
 import com.sovereign.memoirforge.ai.ScannedModel
-import com.sovereign.memoirforge.ai.SharedGgufDownloader
 import com.sovereign.memoirforge.ai.SharedGgufStore
 import com.sovereign.memoirforge.ai.SharedDeletePrompt
 import com.sovereign.memoirforge.ai.SharedStoreUiState
@@ -78,7 +77,6 @@ class MemoirStudio(
         DeviceCapabilities(4_000_000_000L, Long.MAX_VALUE, 0)
     },
     private val sharedModels: SharedGgufStore? = null,
-    private val sharedCacheDir: File? = null,
     // M-04: the vault audio dir the delete operations unlink clips from.
     // Null only in tests that never delete audio; production always passes
     // filesDir/memoir_vault/audio via MemoirApplication.
@@ -259,41 +257,6 @@ class MemoirStudio(
         engine.updatePersonaPrefix(persona.prefix()).getOrThrow()
         _state.value = _state.value.copy(reply = "Loaded ${model.displayName} from the shared folder. " +
             "No copy was made into private storage.")
-    }
-
-    /**
-     * Download an approved catalog model into the shared folder (verified
-     * hash + index entry; a tampered download is rejected and leaves no file).
-     * Refuses outright when the shared folder is not set up — never silently
-     * downloads into private storage (SPEC.md §10). The D6 free-space gate
-     * runs inside the downloader before any byte is written: below 2× the
-     * model size the download is blocked with a message naming the space
-     * needed and available. Never auto-downloads — the caller is a Download
-     * button tap (D14).
-     */
-    suspend fun downloadSharedModel(spec: ApprovedModel = ModelCatalog.default) = operation(refreshVault = false) {
-        val store = sharedModels ?: error("Shared model store is unavailable")
-        val cache = sharedCacheDir ?: error("Shared download cache is unavailable")
-        check(store.hasGrant()) {
-            "Pick the shared model folder first — downloads never go to private storage"
-        }
-        val downloader = SharedGgufDownloader(cache, store)
-        _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = 0f))
-        try {
-            val installed = downloader.download(spec) { received, total ->
-                if (total > 0) {
-                    _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(
-                        downloadProgress = received.toFloat() / total.toFloat()))
-                }
-            }
-            refreshSharedStoreLocked()
-            _state.value = _state.value.copy(
-                sharedStore = _state.value.sharedStore.copy(downloadProgress = null),
-                reply = "Downloaded ${installed.displayName} into the shared folder, SHA-256 verified.")
-        } catch (failure: Exception) {
-            _state.value = _state.value.copy(sharedStore = _state.value.sharedStore.copy(downloadProgress = null))
-            throw failure
-        }
     }
 
     /** Move one legacy private-dir model into the shared folder (copy + verify + delete). */

@@ -5,6 +5,8 @@ package com.sovereign.memoirforge.ui
 
 import android.Manifest
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -211,9 +213,21 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun adoptSharedFolder(uri: Uri) { run { adoptSharedFolder(uri) } }
     fun rescanSharedStore() { run { rescanSharedStore() } }
     fun loadSharedModel(model: ScannedModel) { run { loadSharedModel(model) } }
-    fun downloadSharedModel() { run { downloadSharedModel() } }
-    /** D14: download one missing catalog model (per-model Download button). */
-    fun downloadSharedModel(spec: ApprovedModel) { run { downloadSharedModel(spec) } }
+
+    /**
+     * Open a catalog model's exact GGUF file URL in the browser. The app
+     * holds no INTERNET permission by design; acquisition happens outside
+     * the app and the file comes back through the SAF import picker.
+     */
+    fun openModelPage(url: String) {
+        val application = getApplication<Application>()
+        try {
+            application.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            _notice.value = "No browser is available to open the model page."
+        }
+    }
     fun migrateLegacyModel(fileName: String) { run { migrateLegacyModel(fileName) } }
     fun migrateAllLegacy() { run { migrateAllLegacy() } }
     fun migrateLegacySharedFolder() { run { migrateLegacySharedFolder() } }
@@ -332,6 +346,12 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     fun finishTurn() { controller?.finishTurn() }
     fun bargeIn() { controller?.bargeIn() }
     fun stopAudio() { studio?.cancelInference(); controller?.stopNow(); player?.stop() }
+    /** #8 (M-01): tab/deep-link navigation keeps a partial clip instead of deleting it. */
+    fun pauseAudioForNavigation() {
+        studio?.cancelInference()
+        controller?.pauseForNavigation()
+        player?.stop()
+    }
     fun handsFree(enabled: Boolean) { controller?.setHandsFree(enabled) }
     fun submit(text: String, onSaved: () -> Unit) { controller?.submitText(text, onSaved) }
     fun readback(mode: EchoMode) { controller?.readback(mode) }

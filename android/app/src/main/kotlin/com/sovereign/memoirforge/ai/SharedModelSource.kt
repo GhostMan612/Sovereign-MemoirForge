@@ -95,7 +95,6 @@ data class SharedStoreUiState(
     val suggestionNote: String? = null,
     val migrationCandidates: List<String> = emptyList(),
     val grantLost: Boolean = false,
-    val downloadProgress: Float? = null,
     val lastScanError: String? = null,
     /** "/storage/emulated/0/.Sovereign_GGUFs" when a legacy root shared folder is known, else null. */
     val legacySharedFolderLabel: String? = null,

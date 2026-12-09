@@ -20,9 +20,10 @@ import com.sovereign.memoirforge.core.DeviceCapabilities
  * already marks it verified (the scan re-hashes on demand; the catalog hash
  * is the authority here, not the advisory index).
  *
- * The diff only ever produces a list. It never starts a download: downloads
- * use the existing D6 flow and only ever start on the user's tap of a
- * per-model Download button.
+ * The diff only ever produces a list. It never fetches anything: the app
+ * holds no INTERNET permission, so acquisition happens in the browser via
+ * the entry's exact GGUF file URL and the file returns through the SAF
+ * import picker.
  */
 enum class MissingReason { ABSENT, WRONG_SIZE, WRONG_HASH }
 
@@ -70,7 +71,7 @@ fun findMissingModels(
  * the same fit math the suggester uses ([ModelSuggester.fit] — SPEC.md §6).
  * [recommendedFileName] is the suggester's recommended model's filename, or
  * null when nothing is recommended. A model that does not fit this device
- * is still listed with its Download button: the shared folder serves every
+ * is still listed with its browser action: the shared folder serves every
  * Sovereign app, so a model may be wanted for another app even when this
  * device cannot run it here — the "does not fit" line says so plainly.
  */
