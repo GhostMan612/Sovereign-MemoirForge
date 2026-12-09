@@ -306,3 +306,64 @@ lacks:
   m-12) are from the consolidated multimedia audit
   (`~/workspace/sovereign-memoirforge-docs/audit-2026-12-05/multimedia-audit-2026-12-05.md`,
   6 Dec 2026 — NOT RECONCILED, 0 blockers / 10 majors / 19 minors).
+
+## 11. Follow-up — RecognitionService pattern (REA pass 3, P3-8)
+
+- **Source:** soniqo/speech-android, Apache-2.0 — **reusable pattern**
+  (REA pass 3 §3, Worker B). License re-verified live 9 Dec 2026: the root
+  `LICENSE` file read live (full Apache License 2.0 text, blob
+  `c21908585b6183369a7ebc9815fd7856fa24be93`, 10,757 bytes); GitHub API
+  `license: Apache-2.0`. Head read live 9 Dec 2026:
+  `63a49400d825070b6e26ba4bd4b5e13aba98e407` ("Merge pull request #121 …
+  Prepare v0.0.29 release", 2026-12-04). No soniqo code was copied or
+  ported; only the pattern is recorded here, in MemoirForge's own terms.
+- **Status:** spec-only follow-up note, not a build. Nothing in this spec is
+  built by this note. **Do NOT build the recognizer service from this note** —
+  D8 is still Glenn's call (§2), and presenting as a system recognizer is a
+  separate product decision on top of D8.
+
+### The pattern
+
+soniqo/speech-android ships a custom ONNX Parakeet STT engine **behind the
+platform `SpeechRecognizer` API**: it implements Android's
+`RecognitionService` so other apps' `SpeechRecognizer` calls are answered by
+its own engine instead of the system one. That proves the "custom engine
+behind the platform API" pattern — the engine and the platform API are
+separable, and a custom engine can present itself as a system recognizer
+without the calling app knowing or caring which engine answers.
+
+### What it means for MemoirForge
+
+If the D8 whisper leg (option A) is ever built **and** Glenn later wants it
+to present itself as a system recognizer — i.e. other apps' `SpeechRecognizer`
+calls route to MemoirForge's whisper engine — the shape is a
+`RecognitionService` subclass wrapping `WhisperSttEngine` (§3.1) behind the
+platform API. Pattern reference only: no engine code, no dependency, no
+service is specified or built here.
+
+Constraints that would apply if it is ever built (recorded now so the
+option is not taken up half-specified):
+
+1. The service answers with the same engine the app itself uses — the
+   whisper leg (§§3–9), not a second engine. soniqo's engine is ONNX
+   Parakeet; that engine does **not** transfer — only the
+   RecognitionService shape does.
+2. The no-`INTERNET` invariant holds for the service too: a system
+   recognizer that phones home would break the offline story for every app
+   that calls it, not just MemoirForge.
+3. The clip-kept-on-failure contract (§7) and the single-flight discipline
+   (§7, `MemoirStudio.operation` Mutex) apply to service calls exactly as
+   they apply to in-app transcription — an external caller must never be
+   able to run transcription concurrently with the GGUF engine or delete a
+   vault clip.
+4. Presenting as a system recognizer makes MemoirForge's engine callable by
+   other apps. That is a product/permission decision in its own right
+   (which apps may call it, what audio leaves the vault, what the service
+   declares in the manifest) — Glenn's call, separate from D8 itself. Do
+   not fold it into the D8 implementation PR.
+
+### Gate
+
+Waits on **D8** (§2) — and, beyond D8, on the separate system-recognizer
+product decision above. If D8 lands as option B (stay on platform STT),
+this note closes with the plan: there is no custom engine to present.
