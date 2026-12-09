@@ -205,19 +205,27 @@ class SpeechRecognizerFlow(
         val targetLanguage = language ?: Locale.getDefault().toLanguageTag()
 
         // Destroy-and-recreate on every start, on the main thread, before
-        // anything else touches the recognizer.
+        // anything else touches the recognizer. The factory failure is
+        // captured in a variable and handled AFTER the withContext block:
+        // a non-local return is prohibited inside withContext (Kotlin:
+        // "'return' is prohibited here" — CI compileDebugKotlin, 9 Dec 2026),
+        // so the error send + close() + return@callbackFlow must live at
+        // the callbackFlow top level, not inside the suspend block.
+        var createFailure: Throwable? = null
         withContext(Dispatchers.Main) {
             destroyQuietly(recognizer)
             recognizer = null
             runCatching { recognizer = createRecognizer(context) }
-                .onFailure { failure ->
-                    trySend(SttFlowEvent.Error(
-                        SttFlowError(SpeechRecognizer.ERROR_CLIENT,
-                            "Offline speech could not start: ${failure.message}. Audio is kept; type its transcript.",
-                            SttFlowErrorKind.HARD)))
-                    close()
-                    return@callbackFlow
-                }
+                .onFailure { failure -> createFailure = failure }
+        }
+        val startFailure = createFailure
+        if (startFailure != null) {
+            trySend(SttFlowEvent.Error(
+                SttFlowError(SpeechRecognizer.ERROR_CLIENT,
+                    "Offline speech could not start: ${startFailure.message}. Audio is kept; type its transcript.",
+                    SttFlowErrorKind.HARD)))
+            close()
+            return@callbackFlow
         }
         val current = recognizer
         if (current == null) {
