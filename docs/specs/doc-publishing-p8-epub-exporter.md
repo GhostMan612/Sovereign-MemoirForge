@@ -269,3 +269,56 @@ plan lands first, and the other plan's spec is updated to point at it.
   pre-paginated`). No JavaScript, no remote resources, no DRM (EPUB must stay
   fully offline-readable — a remote font or script would break the offline story).
 - No `dc:identifier` stability until P10 (temporary per-export UUID, flagged above).
+
+## Follow-up — NCX compatibility (REA pass 3, P3-22)
+
+- **Source:** Calibre C-1 (kovidgoyal/calibre, GPL-3.0 — **ideas-only**; REA
+  pass 3 §5, Worker F §2). Head read in pass 3:
+  `934dbc1af3680e504795206b5768ea5a434b77ce`, 2026-12-08. No Calibre code was
+  copied or ported; only the compat behaviour is specified here, in
+  MemoirForge's own terms. License re-verified live 9 Dec 2026 (API
+  `license: GPL-3.0`; head has since moved — the pass-3 SHA above is the
+  pinned reference).
+- **Status:** spec-only follow-up item to this plan, not a redesign. Nothing
+  else in this spec changes.
+
+### The gap
+
+This plan is EPUB 3-only with no NCX anywhere: the TOC is `nav.xhtml` alone.
+Calibre defaults to EPUB 2 for compat ("EPUB 2 is the most widely
+compatible, only use EPUB 3 if you know you actually need it"). EPUB 3-only
+therefore drops the oldest readers, which still navigate by NCX.
+
+### The rule
+
+Ship `EPUB/toc.ncx` **alongside** `EPUB/nav.xhtml`. EPUB 3 permits both in
+the same package:
+
+1. The NCX is listed in the OPF `<manifest>` with
+   `media-type="application/x-dtbncx+xml"`.
+2. The OPF `<spine>` carries the `toc` attribute pointing at the NCX
+   manifest id (e.g. `<spine toc="ncx">`).
+3. The NCX `navMap` mirrors the nav order exactly — chapters in spine
+   order, then unbound scenes, then the appendices — with the same
+   `anchorId`s the nav uses, so the two TOCs can never disagree about
+   order.
+4. NCX `docTitle` comes from `Manuscript.title` and `docAuthor` from
+   `Manuscript.author` (omitted while empty, same rule as `dc:creator`).
+5. The NCX is well-formed XML under the same strictness rules as the
+   content files (sanitiser applied to every text node and attribute value).
+
+### Acceptance (extends the P8 test list)
+
+9. **NCX test:** the golden EPUB contains `EPUB/toc.ncx`, listed in the
+   manifest with the NCX media-type; the spine `toc` attribute points at
+   it; the `navMap` order equals spine order; the NCX parses as well-formed
+   XML; `docTitle` matches `dc:title`.
+10. **No-regression test:** acceptance #2 (manifest/spine completeness) and
+    #4 (nav test) still pass unchanged — the NCX is additive, it does not
+    replace or reorder the nav.
+
+### Gate
+
+Waits on **D1** (Markdown-only vs PDF/EPUB/DOCX fan-out — still Glenn's
+call), like the rest of this plan. If D1 is Markdown-only, this follow-up
+closes with the plan.
