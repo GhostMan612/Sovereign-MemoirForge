@@ -4,6 +4,7 @@
 package com.sovereign.memoirforge.voice
 
 import android.speech.SpeechRecognizer
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
