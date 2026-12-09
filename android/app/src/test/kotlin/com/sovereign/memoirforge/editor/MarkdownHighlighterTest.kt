@@ -198,7 +198,8 @@ class MarkdownHighlighterTest {
     @Test fun viewportRegionExtendsByScreensPlusShift() {
         // Visible lines 10..19 of 100: extra = 0.75*10 + 8 = 15 lines each side.
         assertEquals(0..34, MarkdownHighlightViewport.regionFor(10, 19, 100))
-        assertEquals(0..34, MarkdownHighlightViewport.regionFor(0, 19, 100))
+        // Visible lines 0..19: 20 visible lines, extra = 0.75*20 + 8 = 23.
+        assertEquals(0..42, MarkdownHighlightViewport.regionFor(0, 19, 100))
         assertEquals(75..99, MarkdownHighlightViewport.regionFor(90, 99, 100))
     }
 
