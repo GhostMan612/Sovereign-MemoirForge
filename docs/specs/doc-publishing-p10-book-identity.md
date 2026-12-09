@@ -372,3 +372,67 @@ placeholder name — do not invent an author).
 - The identity half does not wait for D8; the print half does not wait for D1
   beyond the exporter wiring it consumes (P7/P8). If Glenn rejects the split,
   the whole plan falls back to the audit's single D8 gate — record his call.
+
+## Follow-up — generated-text default cover / SVG cover page (REA pass 3, P3-24)
+
+- **Source:** Calibre C-3 (kovidgoyal/calibre, GPL-3.0 — **ideas-only**; REA
+  pass 3 §5, Worker F §2). Head read in pass 3:
+  `934dbc1af3680e504795206b5768ea5a434b77ce`, 2026-12-08. No Calibre code was
+  copied or ported; only the cover behaviours are specified here, in
+  MemoirForge's own terms. License re-verified live 9 Dec 2026 (API
+  `license: GPL-3.0`; head has since moved — the pass-3 SHA above is the
+  pinned reference).
+- **Status:** spec-only refinement to this plan's cover wiring (Half B), not
+  a P8 change. Nothing else in this spec changes.
+
+### The gap
+
+Half B plans a stored 1600x2560 JPG as the `cover-image` manifest item, and
+until a cover image is attached the book is coverless (valid EPUB, but a
+bare spine in every reader's library view). Calibre auto-generates a default
+cover (title/authors) when none is supplied, and renders the cover as an
+**SVG cover page** by default (aspect-ratio-preserving; `--no-svg-cover`
+exists for devices without SVG).
+
+### The rules
+
+1. **Generated-text fallback.** When no stored cover image exists
+   (`cover_image_path` is null), the EPUB cover page is generated from
+   `BookMetadata`: title + author as text on a cover page. If the author is
+   empty, the title stands alone — never invent an author name, never use a
+   placeholder. The generated cover is a cover *page*, not a fake image
+   file: no synthetic JPG is written and no SHA-256 is recorded for it.
+2. **SVG cover page, not a bare image item.** The EPUB cover page
+   (`EPUB/cover.xhtml`, slot already reserved in P8's file-layout table) is
+   an SVG cover page — the image (stored or, for the fallback, the
+   generated text) is presented inside SVG, aspect-ratio-preserving — rather
+   than a bare `<img>` manifest item. This follows Calibre's
+   `--preserve-cover-aspect-ratio` default behaviour as an idea: the cover
+   keeps its proportions instead of distorting to full-bleed.
+3. **Stored image still wins.** When a stored cover image exists, it is used
+   exactly as Half B already specifies (1600x2560 JPG, `properties=
+   "cover-image"`); the generated fallback only covers the no-image case.
+   The generated cover never overwrites or replaces a stored image.
+
+### Acceptance (extends the P10 test list)
+
+10. **Generated-cover test:** a vault with title + author and no stored
+    cover exports an EPUB whose `cover.xhtml` is an SVG cover page carrying
+    the title and author text; no synthetic image file is emitted and no
+    cover SHA-256 is recorded.
+11. **No-author test:** a vault with a title and an empty author exports a
+    generated cover carrying the title only — no invented or placeholder
+    author appears anywhere in the export.
+12. **Stored-image precedence test:** a vault with a stored cover image
+    exports the stored image as `cover-image` (Half B acceptance #3
+    unchanged); the generated fallback does not appear.
+13. **Aspect-ratio test:** the SVG cover page preserves the cover's aspect
+    ratio (no stretch to full-bleed); a non-matching viewport does not
+    distort the image.
+
+### Gates
+
+Waits on **D1** and the **P10 font/split decisions** (the Half A vs Half B
+split and the font pick — see "Decisions it waits on" at the top of this
+spec). The generated-text fallback is Half B cover wiring; it does not move
+ahead of the split decision.
