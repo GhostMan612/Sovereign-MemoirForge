@@ -47,9 +47,6 @@ fun interface SmpFilter {
 
 object SimpleMarkdownParser {
 
-    /** Default filter (upstream: FILTER_WEB). */
-    var defaultFilter: SmpFilter = FILTER_WEB
-
     /**
      * TextView-compatible HTML (upstream FILTER_ANDROID_TEXTVIEW).
      * Headings become sized/bold `<font>` runs; lists become `&#8226;`
@@ -166,6 +163,9 @@ object SimpleMarkdownParser {
 
     /** No-op filter (upstream FILTER_NONE). */
     val FILTER_NONE: SmpFilter = SmpFilter { text -> text }
+
+    /** Default filter (upstream: FILTER_WEB). Declared after the filters: object properties initialize in declaration order. */
+    var defaultFilter: SmpFilter = FILTER_WEB
 
     /**
      * Parse [markdown] through [filters] (default: [defaultFilter]).
