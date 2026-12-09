@@ -108,7 +108,11 @@ object MarkdownPreviewConverter {
         val options = MutableDataSet()
         options.set(Parser.EXTENSIONS, extensions)
         options.set(Parser.SPACE_IN_LINK_URLS, true)
+        // GENERATE alone only computes ids internally (its default is
+        // already true); RENDER is what emits them as id="…" attributes
+        // (default false — without it, headings render with no id).
         options.set(HtmlRenderer.GENERATE_HEADER_ID, true)
+        options.set(HtmlRenderer.RENDER_HEADER_ID, true)
         options.set(HtmlRenderer.HEADER_ID_GENERATOR_RESOLVE_DUPES, true)
         options.set(
             TaskListExtension.ITEM_NOT_DONE_MARKER,
