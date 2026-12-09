@@ -24,16 +24,27 @@ class SegmentedSessionSttTest {
     @Test fun modeExtraValuesAreTheDocumentedRecognizerIntentStrings() {
         // Pins the EXTRA_SEGMENTED_SESSION value form: a String naming the
         // mode (Android Developers reference), not a Boolean. The literals
-        // are the framework's public constant values.
+        // are the framework's public constant values. Authoritative source
+        // is the Android Developers RecognizerIntent reference (constant
+        // values) and the AOSP RecognizerIntent.java source — NOT the
+        // constant names: the two length keys use the PLURAL prefix
+        // "android.speech.extras." while EXTRA_AUDIO_SOURCE uses the
+        // SINGULAR "android.speech.extra.". The earlier literals wrongly
+        // used the singular prefix for the length keys (CI:
+        // ComparisonFailure at line 32, 9 Dec 2026). The implementation
+        // maps via the framework constants directly, so it was already
+        // right; only these literals were wrong. Expo passes the same
+        // String form (ExpoSpeechService.kt: EXTRA_SEGMENTED_SESSION =
+        // EXTRA_AUDIO_SOURCE / EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS).
         assertEquals("android.speech.extra.AUDIO_SOURCE",
             SegmentedSessionMode.AUDIO_SOURCE.extraValue)
         assertEquals(RecognizerIntent.EXTRA_AUDIO_SOURCE,
             SegmentedSessionMode.AUDIO_SOURCE.extraValue)
-        assertEquals("android.speech.extra.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS",
+        assertEquals("android.speech.extras.SPEECH_INPUT_MINIMUM_LENGTH_MILLIS",
             SegmentedSessionMode.MINIMUM_LENGTH.extraValue)
         assertEquals(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,
             SegmentedSessionMode.MINIMUM_LENGTH.extraValue)
-        assertEquals("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS",
+        assertEquals("android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS",
             SegmentedSessionMode.COMPLETE_SILENCE.extraValue)
         assertEquals(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
             SegmentedSessionMode.COMPLETE_SILENCE.extraValue)
