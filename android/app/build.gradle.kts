@@ -86,6 +86,22 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    // REA P3-6: flexmark-java 0.64.8 (BSD-2-Clause, vsch/flexmark-java;
+    // LICENSE verified live 9 Dec 2026, version on Maven Central) —
+    // preview-only Markdown -> HTML for the export-review preview
+    // (MarkdownPreviewConverter). NOT an export-path parser: P6/R-12
+    // still holds (exporters consume the Manuscript AST, never a Markdown
+    // string); flexmark renders the already-exported Markdown string for
+    // display only. Extension subset: core + tables, tasklist,
+    // strikethrough, autolink, footnotes, YAML front matter.
+    implementation("com.vladsch.flexmark:flexmark:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-util:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-tables:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-gfm-tasklist:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-gfm-strikethrough:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-autolink:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-footnotes:0.64.8")
+    implementation("com.vladsch.flexmark:flexmark-ext-yaml-front-matter:0.64.8")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
