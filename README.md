@@ -2,7 +2,7 @@
 
 Offline-first native Kotlin Android autobiographical memoir studio modeled directly on the **Sovereign LexiForge** architecture (`Mind-Body-Soul` static KV-prefix cached GGUF runtime + pre-computed SQLite FTS5 lexical engine), specialized for hands-free voice interviewing, sensory memory recall, living timeline & cast tracking, and voice-preserving memoir prose craft.
 
-## Current status — WO-004 complete; WO-005B and WO-006 closed; round-2 reconciliation closeout (6–7 Dec 2026) merged PRs #20–#30 on main 3b7da70 (multimedia + backup audit fixes, doc-publishing P3/P6–P11 build-ready specs); 405 JVM tests green in CI; 0 open PRs/issues; see `docs/REPO_STATE.md`
+## Current status — WO-007 and WO-008 closed (data-integrity/privacy/seed hardening, barge-in capture hygiene, M-01 tab-switch preservation, zero-INTERNET model acquisition); JVM tests, lint and 16 KB ELF gates green in CI; 0 open PRs/issues; see `docs/REPO_STATE.md` for the live head and counts
 
 - Compose Orb, Vault, Manuscript, and Settings screens use real private SQLite repositories.
 - Text input works on every supported device. Voice turns are captured once as private AAC `.m4a` clips; on Android 13+ the saved audio is transcribed by the on-device recognizer after a pause, without a second microphone client or cloud fallback.
@@ -24,7 +24,7 @@ Offline-first native Kotlin Android autobiographical memoir studio modeled direc
 ## Package Layout
 
 - `docs/MASTER_BLUEPRINT.md` — Phase 0 invariants, Voice Orb state machine, memory graph, and hardware guardrails.
-- `docs/WORK_ORDERS.md` — Scoped `WO-001` and `WO-002` execution specs for local coding agents.
+- `docs/WORK_ORDERS.md` — Scoped work-order specs for local coding agents (`WO-001` onward).
 - `schema/memoir_v1.sql` — Mutable user vault, manuscript, cast, timeline, and FTS5 schema.
 - `schema/lexical_ref_v1.sql` — Read-only lexical craft and Proust prompt reference schema.
 - `manifests/assets_manifest.json` — Visual orb state and micro-SFX manifest contract.
@@ -41,7 +41,7 @@ Offline-first native Kotlin Android autobiographical memoir studio modeled direc
 
 ## Build & Verification
 
-Use JDK 17 or 21, Android SDK platform 35, and build-tools 34.0.0. Configure `JAVA_HOME` and `android/local.properties` (`sdk.dir`) or `ANDROID_HOME`; local configuration is ignored by Git.
+Use JDK 17 or 21, Android SDK platform 35, and build-tools 35.0.0. Configure `JAVA_HOME` and `android/local.properties` (`sdk.dir`) or `ANDROID_HOME`; local configuration is ignored by Git.
 
 From the repository root:
 
@@ -53,4 +53,4 @@ cd android
 
 On Windows, run `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug` from `android/`, or use `.\scripts\wo003-build.ps1` from the repository root. It pins Gradle/Android user homes, temporary files, caches, and build intermediates to D:, then copies the distributable APK to the normal path. GitHub Actions (`.github/workflows/ci.yml`) runs the same ETL verification, JVM tests, lint, debug assembly, and 16 KB ELF/`zipalign -P 16` checks on push and pull requests.
 
-The ETL command generates and verifies the seed, then copies it to `android/app/src/main/assets/lexical_seed.db`. Gradle packages the canonical schemas and persona templates directly from the root directories. The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`; JVM test reports are in `android/app/build/reports/tests/testDebugUnitTest/`.
+The ETL command generates the seed, enforces the toolchain-independent logical-dump manifest, and re-bundles the asset only when its logical content differs; `python3 etl/build_seed_db.py --check` verifies the manifest and the bundled asset without writing anything. Gradle packages the canonical schemas and persona templates directly from the root directories. The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`; JVM test reports are in `android/app/build/reports/tests/testDebugUnitTest/`.

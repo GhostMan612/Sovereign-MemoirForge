@@ -9,9 +9,9 @@ and the disagreement itself is worth flagging.
 
 | Record | Location | Status at time of writing (8 Dec 2026 ~02:55 CST) |
 |---|---|---|
-| Repo state snapshot | `docs/REPO_STATE.md` | **STALE.** Snapshots main `3b7da70` (round-2 closeout, 405 JVM tests). Main has since moved through PRs #32–#48 (handbooks, GGUF, splash) to `c62a109`. A refresh is owed; do not quote its head SHA or test count as current. It also misstates multimedia m-04 as fixed (R-1 finding N-01) — m-04 is still open. |
-| State handoff | `docs/state/` | **NOT ON MAIN YET.** Placed by unmerged draft PR #45, "docs(state): VM state handoff snapshot 2026-12-07", head `24083c4`, MERGEABLE/CLEAN. Once it merges, `docs/state/` holds the snapshot: blueprint, work orders, implementation docs, the three 5 Dec audits, benchmarks, decisions, and history. Until then, point at the PR, not at a path that does not exist on main. |
-| Decisions + build-ready specs | `docs/specs/` (13 files, 3,479 lines) | Current. This is where the real decisions live. |
+| Repo state snapshot | `docs/REPO_STATE.md` | **Current** (refreshed 8 Dec by PR #58, then updated through WO-007/WO-008). It corrects m-04 to still-open and no longer describes the `3b7da70` snapshot; re-read it for the live head and test count instead of quoting one from this file. |
+| State handoff | `docs/state/` | **NOT ON MAIN.** Draft PR #45 was closed as a superseded snapshot on 8 Dec 2026; the durable record lives in `docs/REPO_STATE.md`, `docs/specs/`, and the audits. |
+| Decisions + build-ready specs | `docs/specs/` (17 files) | Current. This is where the real decisions live. |
 | Reconciliation ledger | `~/workspace/sovereign-memoirforge-docs/reconciliation-2026-12-06.md` (outside the repo) | Rounds 1–2, complete per-PR record (heads, merge commits, CI runs). |
 | R-1 re-verification (8 Dec ~02:40 CST) | `~/workspace/sovereign-memoirforge-docs/r1-2026-12-08/` (outside the repo) | Three lens reports re-checking all 82 audit findings against live main `c62a109`. |
 | QA run records | `docs/qa/runs/` (QA D15, decided) | One JSON per run at `docs/qa/runs/<date>_<sha>.json`. |
@@ -21,7 +21,7 @@ and the disagreement itself is worth flagging.
 
 ## What the record says — history that matters
 
-- **Tags:** `v0.1.0-alpha`, `v0.2.0-alpha` (at `feea689`).
+- **Tags:** `v0.1.0-alpha`, `v0.2.0-alpha`; run `git tag` for the current set (the next release is cut from current main).
 - **Round 1 reconciliation (6 Dec):** main `feea689` → `8540193`,
   18 squash merges (handbook 10-packs, audit fixes, GGUF shared
   store PR #17, QA D15 PR #9, whisper.cpp laptop spec PR #7).
@@ -29,20 +29,22 @@ and the disagreement itself is worth flagging.
   `Appendable` widening). Lesson recorded: rebase onto current main
   before merging when main moved under overlapping files — squash
   merges combine textually clean but semantically wrong.
-- **Round 2 reconciliation (6–7 Dec):** main `13e67e9` → `b5654cc`,
-  12 squash merges (multimedia P4/P6–P10, backup P8/P9/P11+P6,
-  doc-publishing P3/P6–P11 specs, REPO_STATE refresh PR #31).
-  405 JVM tests, 0 failures, at closeout (CI artifact). GGUF
-  catalog default set to Qwen3.5-0.8B (bartowski) by PR #19.
+- **Round 2 reconciliation (6–7 Dec):** main `13e67e9` → `3b7da70`,
+  11 squash merges (multimedia P4/P6–P10, backup P8/P9/P11+P6,
+  doc-publishing P3/P6–P11 specs). The closeout snapshot PR #31
+  (`b5654cc`) is the record written between rounds, not part of the
+  round-2 merge count. 405 JVM tests, 0 failures, at that closeout (CI
+  artifact). GGUF catalog default set to Qwen3.5-0.8B (bartowski) by PR #19.
 - **Since round 2:** main `b5654cc` → `c62a109` via handbook
   placements (#32–#39, #46–#48), splash (#44), and GGUF work
   (#19, #40–#43). No doc-publishing, backup, or multimedia code
   changed in that window except GGUF-adjacent edits that do not
   touch the export path.
 - **R-1 re-verification (8 Dec ~02:40 CST, base `c62a109`):**
-  doc-publishing 11/26 fixed, 15 carried, 0 new; backup/restore
-  21/27 fixed, 6 carried, 2 new; multimedia 21/29 fixed, 8 carried,
-  1 new (docs). **All three audits remain NOT RECONCILED.**
+  doc-publishing 11 fixed / 15 carried / 0 new (26 total);
+  backup/restore 21 fixed / 6 carried / 2 new (27 original + 2);
+  multimedia 21 fixed / 8 carried / 1 new (29 original + 1 docs).
+  **All three audits remain NOT RECONCILED.**
 - **Correction that overturned the brief:** WO-006 did NOT close
   the atomic SAF export write or the orb-gate exemption. R-04 was
   closed by PR #11; R-05 / EX-02 is still open. Do not repeat the
@@ -53,13 +55,16 @@ and the disagreement itself is worth flagging.
   CI step and Kover artifact upload are specced, not implemented —
   workflow-scope).
 
-## What is open — the live edge (R-1, 8 Dec)
+## What is open — the live edge (R-1, 8 Dec; WO-007/WO-008 applied)
 
-- **Biggest remaining item:** NEW-01 — the binary backup/restore
-  mechanism is complete and tested, but no UI entry point calls it
-  (no button, launcher, or Settings entry), while the app tells
-  users to "take a binary backup regularly". VM-fixable, no decision
-  needed.
+- **Closed by WO-007/WO-008 (PR #59/#60):** the 12 prioritized findings of
+  `docs/AUDIT_REPORT_ADVERSARIAL_2026-12-08.md` — seed identity, turn
+  atomicity, recovered-clip re-linking, failed-open recovery, interrupted
+  restore, silent rollback, persistent backup feedback, safe model swap,
+  D10 resolution, pseudonym first names, barge-in TTS self-recording,
+  tab-switch clip preservation, and zero-INTERNET model acquisition.
+  NEW-01 (backup UI), R-20 (streaming export) and m-03 (barge-in grace)
+  are also fixed. The audit's remaining minor findings are in that report.
 - **Blockers, all decision-gated:** R-01 (no canonical AST), R-02
   (no PDF exporter / page model), R-03 (no book identity) — the
   whole print fan-out, specs only, gated on D1/D8.
@@ -73,10 +78,11 @@ and the disagreement itself is worth flagging.
   built, not wired into any backup flow), BR-11 (no migration
   chain), BR-14 (no portable encryption `.sbk`), BR-16 gate 2
   (no golden v1→current fixture).
-- **Small VM-fixable items:** R-20 wiring (`MemoirViewModel.export`
-  still calls `writeExport`, not the built and byte-for-byte-tested
-  `writeExportStreaming`); N-01 (one-line `docs/REPO_STATE.md`
-  correction, m-04 back to still-open); m-03 barge-in grace variant.
+- **Small VM-fixable items:** NEW-02 (damaged-clip surfacing is
+  unreachable at startup because the orphan sweep deletes zero-duration
+  files before classification); m-07's VAD chunker has no consumer until
+  the Whisper engine exists; the workflow-scope legs (ffmpeg CI step,
+  Kover artifact upload, connectedDebugAndroidTest).
 
 ## Decisions still Glenn's — do not settle these here
 

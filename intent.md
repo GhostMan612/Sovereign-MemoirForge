@@ -99,12 +99,14 @@ labelled for exactly what it does and does not contain.
 - `docs/WORK_ORDERS.md` and `docs/WO-00*.md` — scoped execution
   specs (WO-001 through WO-006; WO-004 complete, WO-005B and WO-006
   closed).
-- `docs/specs/` — 13 build-ready specs for decision-gated work; the
+- `docs/specs/` — 17 build-ready specs for decision-gated work; the
   real decisions live here, not in PR bodies.
 - `docs/qa/runs/` — one JSON run record per QA run (QA D15, decided).
 - `docs/handbooks/` — placed masterbook PDFs with README fit sections.
 - The three 5 Dec audits (doc-publishing, backup/restore,
   multimedia) are **NOT RECONCILED** — see `memory.md` for the
-  R-1 (8 Dec) re-verification state. The remaining work is
-  decision-gated, device-only, or workflow-scope — not unbuilt code
-  anyone forgot.
+  R-1 (8 Dec) re-verification state. The 8 Dec adversarial audit
+  (`docs/AUDIT_REPORT_ADVERSARIAL_2026-12-08.md`) had its 12 prioritized
+  findings closed by WO-007 and WO-008; its minor findings remain. The
+  remaining work is decision-gated, device-only, or workflow-scope —
+  not unbuilt code anyone forgot.

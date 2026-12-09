@@ -2,13 +2,20 @@
 
 Status: SPEC for the legs CI cannot run. The JVM legs are covered by unit
 tests (`GgufHeaderTest`, `ModelsIndexTest`, `ModelSuggesterTest`,
-`SharedGgufDownloaderTest`, `GgufMigrationTest`, `LlamaCppSharedModelTest`,
+`GgufMigrationTest`, `LlamaCppSharedModelTest`,
 `SharedGgufStoreDocumentsTest`, `SharedGgufStoreHardenedTest`,
 `ModelsIndexLeaseTest`)
 and the on-device mechanics by instrumentation tests
 (`SharedGgufStoreDeviceTest`, `LlamaCppSharedModelDeviceTest` — run them with
 `./gradlew connectedDebugAndroidTest` from `android/` on a connected device
-or emulator). What follows needs a human, a real SAF grant, and a real model.
+or emulator; never against a device holding a real vault without a backup).
+What follows needs a human, a real SAF grant, and a real model.
+
+**Superseded by WO-008 (zero-INTERNET acquisition):** the app no longer
+downloads models. The D4 download legs and the download half of D14 are
+obsolete: a missing model opens in the browser at its exact GGUF file URL and
+is imported through the SAF picker. The 2× free-space gate still applies to
+the private-storage import.
 
 Spec: `~/workspace/shared-gguf-store/SPEC.md` (§12 MemoirForge, §13
 acceptance). Implementation: `ai/SharedGgufStore.kt`,
@@ -37,8 +44,8 @@ Accept: one folder, grant survives restart, second app adopts.
 ## D2. Real fd-path load + short generation (Moto G 2025)
 
 Precondition: the catalog model `qwen2.5-0.5b-instruct-q4_k_m.gguf` is in
-the shared folder — either downloaded in-app (D4) or placed there by
-another Sovereign app.
+the shared folder — placed there by another Sovereign app, or imported after
+a browser download.
 
 1. Settings → Shared Model Folder → the model lists as verified with
    `MOSTLY_Q4_K_M · 0.5B params`.
