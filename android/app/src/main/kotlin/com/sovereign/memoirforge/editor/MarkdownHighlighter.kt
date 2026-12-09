@@ -40,7 +40,7 @@ package com.sovereign.memoirforge.editor
 
 /** One computed highlight range. `kind` is resolved to a style by the host. */
 data class SpanGroup(
-    val start: Int,
+    var start: Int,
     var end: Int,
     val kind: HighlightKind,
     /** True when the span changes layout (bigger headings): applied once, never on scroll. */
