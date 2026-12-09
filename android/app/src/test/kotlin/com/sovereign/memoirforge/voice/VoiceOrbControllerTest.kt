@@ -40,6 +40,7 @@ class VoiceOrbControllerTest {
         var graceStartsFail = false
         var answer: String? = "Which winter was that?"
         var readbackText = "Readback RAW"
+        var discardKeepsFile = false
         var gate: CompletableDeferred<Unit>? = null
         var transcript: ((String) -> Unit)? = null
         var partial: ((String) -> Unit)? = null
@@ -129,6 +130,10 @@ class VoiceOrbControllerTest {
             }
             override suspend fun readback(mode: EchoMode) = readbackText
             override suspend fun distill() { events += "distill" }
+            override suspend fun discard(clip: AudioClip): Boolean {
+                if (discardKeepsFile) return false
+                return File(clip.audioPath).delete()
+            }
         }
         val monitor = object : VoiceOnsetMonitor {
             override fun start(onVoice: () -> Unit): Boolean { voiceOnset = onVoice; return true }
@@ -207,13 +212,29 @@ class VoiceOrbControllerTest {
             AudioClip(1, first.canonicalPath, 0, 1000),
             AudioClip(2, second.canonicalPath, 0, 2000)))
         h.controller.discardPendingClip()
+        runCurrent()
         assertFalse(first.exists())
         assertTrue(second.exists())
         assertEquals(second.canonicalPath, h.controller.state.value.pendingClip!!.audioPath)
         assertTrue(h.controller.state.value.pendingQueue.isEmpty())
         h.controller.discardPendingClip()
+        runCurrent()
         assertFalse(second.exists())
         assertNull(h.controller.state.value.pendingClip)
+    }
+
+    // F-03: discard never deletes audio that a saved memory still uses.
+    @Test fun discardKeepsAClipLinkedToASavedMemory() = runTest {
+        val h = harness()
+        h.discardKeepsFile = true
+        val file = clipFile("session_1_linked.m4a")
+        h.controller.restorePendingClips(listOf(AudioClip(1, file.canonicalPath, 0, 1000)))
+        h.controller.discardPendingClip()
+        runCurrent()
+        assertTrue(file.exists())
+        assertNull(h.controller.state.value.pendingClip)
+        assertEquals("The clip is kept: its audio is linked to a saved memory.",
+            h.controller.state.value.status)
     }
 
     @Test fun damagedClipsAreSurfacedAndDeletable() = runTest {

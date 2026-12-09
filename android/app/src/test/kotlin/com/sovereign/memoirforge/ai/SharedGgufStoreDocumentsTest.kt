@@ -47,4 +47,24 @@ class SharedGgufStoreDocumentsTest {
             classifyPickedTreeByName(null)
         )
     }
+
+    // D10: the stored folder ID must resolve UNDER the persisted tree grant.
+    // A bare document URI produces a DocumentFile that cannot list or create
+    // children, which is exactly the rename-resilience failure this guards.
+    @Test fun storedFolderIdResolvesUnderTheTreeGrant() {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments"
+        assertEquals(
+            "$tree/document/primary%3ADocuments%2F.Sovereign_GGUFs",
+            treeDocumentUriString(tree, "primary:Documents/.Sovereign_GGUFs")
+        )
+    }
+
+    @Test fun treeUriHelperRefusesABareDocumentUri() {
+        assertThrows(IllegalArgumentException::class.java) {
+            treeDocumentUriString(
+                "content://com.android.externalstorage.documents/document/primary%3ADocuments",
+                "primary:Documents/.Sovereign_GGUFs"
+            )
+        }
+    }
 }

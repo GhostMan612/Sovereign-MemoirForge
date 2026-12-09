@@ -46,12 +46,20 @@ class StudioVoiceTurnStoreTest {
         assertEquals(OrbState.IDLE, studio.state.value.orb)
     }
 
-    @Test fun clipCannotBeAttachedToADifferentSession() = runTest {
+    // F-04: a recovered clip may belong to a session that is no longer the
+    // active one. It is re-linked (the open session is re-activated) instead
+    // of being refused, which used to block the orb until the clip was
+    // discarded and its audio deleted.
+    @Test fun clipFromAnotherRecordingSessionIsRelinkedInsteadOfRefused() = runTest {
         studio.initialize()
-        val session = store.ensureSession()
-        val failed = runCatching { store.evaluate("A memory.", AudioClip(session + 1, "/other.m4a", 0, 10)) }
-        assertTrue(failed.isFailure)
-        assertTrue(vault.memoir.utterances().isEmpty())
+        store.ensureSession()
+        val other = vault.memoir.createSession("Recovered", GrillingPreset.SENSORY)
+        val clip = AudioClip(other, "/private/memoir_vault/audio/session_${other}_9.m4a", 0, 10)
+        store.evaluate("A memory.", clip)
+        assertNull(studio.state.value.error)
+        assertEquals(other, studio.state.value.activeSessionId)
+        assertEquals(other,
+            vault.memoir.utterances().first { it.speaker == Speaker.USER }.sessionId)
     }
 
     @Test fun rawAndPolishedReadbackStaySeparateFromThePrimarySource() = runTest {

@@ -501,26 +501,50 @@ class MemoirStudio(
         require(text.isNotBlank()) { "Type or dictate a memory first" }
         check(text.length <= 16_384) { "Please split this memory into shorter turns" }
         check(machine.state.value in setOf(OrbState.IDLE, OrbState.LISTENING)) { "The orb is finishing another turn" }
+        // F-04 (audit): a recovered clip may belong to a session that is no
+        // longer active. Re-link it instead of forcing the user to discard:
+        // a still-open recording session is re-activated; a finished or
+        // missing one gets a recovery session so the transcript is saved.
+        if (clip != null && clip.sessionId != _state.value.activeSessionId) {
+            val existing = memoir.sessions().firstOrNull { it.id == clip.sessionId }
+            val target = if (existing != null && existing.status == SessionStatus.RECORDING) existing.id
+            else memoir.createSession("Recovered audio", _state.value.preset)
+            _state.value = _state.value.copy(activeSessionId = target)
+        }
         val sessionId = _state.value.activeSessionId ?: memoir.createSession(
             "Untitled memory", _state.value.preset
         ).also { _state.value = _state.value.copy(activeSessionId = it) }
-        require(clip == null || clip.sessionId == sessionId) { "The audio clip belongs to a different session." }
+        val effectiveClip = when {
+            clip == null -> null
+            clip.sessionId == sessionId -> clip
+            else -> clip.copy(sessionId = sessionId)
+        }
         if (!voiceManaged) {
             if (machine.state.value == OrbState.IDLE) transition(OrbState.LISTENING)
             transition(OrbState.EVALUATING)
         }
-        val utteranceId = memoir.appendUtterance(sessionId, text, audioPath = clip?.audioPath,
-            startMs = clip?.startMs ?: 0, endMs = clip?.endMs ?: 0,
-            confidence = if (clip == null) Confidence.VERIFIED else Confidence.FUZZY)
+        val utteranceId = memoir.appendUtterance(sessionId, text, audioPath = effectiveClip?.audioPath,
+            startMs = effectiveClip?.startMs ?: 0, endMs = effectiveClip?.endMs ?: 0,
+            confidence = if (effectiveClip == null) Confidence.VERIFIED else Confidence.FUZZY)
         val conflicts = memoir.recordKnownMentions(utteranceId, text)
         val retrieved = memoir.searchUtterances(text, utteranceId)
         val recallOldestFirst = retrieved.sortedWith(compareBy<Utterance> { it.createdAt }.thenBy { it.id })
             .map { it.verbatimText }
         val crutches = lexical.scanCrutches(text)
-        val action = engine.evaluateTurn(InterviewTurnContext(
-            sessionId, text, recallOldestFirst, crutches.filter { it.category == "VAGUE_ANCHOR" }.map { it.phrase },
-            emptyList(), conflicts, utteranceId, _state.value.preset
-        )).getOrThrow()
+        val action = try {
+            engine.evaluateTurn(InterviewTurnContext(
+                sessionId, text, recallOldestFirst, crutches.filter { it.category == "VAGUE_ANCHOR" }.map { it.phrase },
+                emptyList(), conflicts, utteranceId, _state.value.preset
+            )).getOrThrow()
+        } catch (failure: Exception) {
+            // F-03 (audit): the turn did not complete, so its utterance row
+            // must not stay behind: a retry would insert a duplicate row for
+            // the same clip, and discarding the clip would delete audio the
+            // row still references. Only the row is removed; the audio file
+            // is never touched here.
+            runCatching { memoir.deleteUtterance(utteranceId) }
+            throw failure
+        }
         val reply = action.spokenTextOrNull()
         if (reply != null) {
             if (!voiceManaged) transition(OrbState.SPEAKING)
@@ -750,6 +774,24 @@ class MemoirStudio(
         check(unlinked.isEmpty()) {
             "The recording was deleted, but its audio file could not be removed. The file may still be on this device."
         }
+    }
+
+    /**
+     * F-03 (audit): discard a pending or recovered clip's audio only when no
+     * saved utterance references it. Returns true when the file was deleted;
+     * false when it is still linked to a saved memory (or the delete failed,
+     * which is surfaced through the studio error).
+     */
+    suspend fun discardPendingClipAudio(clip: AudioClip): Boolean {
+        var deleted = false
+        operation {
+            val referenced = memoir.utterances().any { it.audioPath == clip.audioPath }
+            if (!referenced) {
+                deleteVaultAudioFiles(listOf(clip.audioPath))
+                deleted = true
+            }
+        }
+        return deleted
     }
 
     suspend fun renameSession(id: Long, title: String) = operation { memoir.renameSession(id, title) }

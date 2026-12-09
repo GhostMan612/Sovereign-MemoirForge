@@ -22,12 +22,21 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MemoirApplication : Application() {
     private var studio: MemoirStudio? = null
     private var lexical: LexicalRefDatabase? = null
     private val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * One-shot data-safety notice produced while opening the vault: an
+     * interrupted restore was recovered, or a corrupt vault was rolled back
+     * to its last-good copy. The UI must show it until dismissed (F-06/F-07);
+     * silence here would hide lost or rolled-back memories.
+     */
+    val startupNotice = MutableStateFlow<String?>(null)
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -44,9 +53,17 @@ class MemoirApplication : Application() {
         val dbDirectory = getDatabasePath("memoir.db").parentFile!!
         check(dbDirectory.isDirectory || dbDirectory.mkdirs())
         val backup = backupManager()
-        // Startup last-good recovery (BR-03): a corrupt live vault is
-        // swapped for its last-known-good copy before anything opens it.
-        backup.restoreLastGoodIfCorrupt()
+        // Startup data-safety recovery (F-06/F-07): finish an interrupted
+        // restore first, then fall back to the last-good copy if the live
+        // vault is still corrupt. Both outcomes are surfaced to the UI
+        // instead of silently presenting a different vault.
+        val restoredInterrupted = runCatching { backup.recoverInterruptedRestore() }.getOrDefault(false)
+        val rolledBack = runCatching { backup.restoreLastGoodIfCorrupt() }.getOrDefault(false)
+        startupNotice.value = when {
+            restoredInterrupted -> "An interrupted restore was recovered. Your vault is back to its last consistent state."
+            rolledBack -> "Your vault was corrupt and has been restored from the last good copy."
+            else -> startupNotice.value
+        }
         val seedBytes = assets.open("lexical_seed.db").use { it.readBytes() }
         val lexicalDb = SeedInstaller(dbDirectory).install(seedBytes)
         lexical = lexicalDb

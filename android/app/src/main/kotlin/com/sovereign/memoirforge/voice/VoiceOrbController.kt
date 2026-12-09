@@ -15,6 +15,13 @@ interface VoiceTurnStore {
     suspend fun evaluate(text: String, clip: AudioClip?): String?
     suspend fun readback(mode: EchoMode): String
     suspend fun distill()
+    /**
+     * Deletes the clip's audio unless a saved utterance still references it.
+     * Returns true when the file was deleted. The default is the old
+     * unconditional delete for test doubles; the studio-backed store guards
+     * it against the database.
+     */
+    suspend fun discard(clip: AudioClip): Boolean = java.io.File(clip.audioPath).delete()
 }
 
 interface VoiceOnsetMonitor {
@@ -142,16 +149,20 @@ class VoiceOrbController(
     }
 
     /**
-     * Discard the current pending clip — the file is deleted, so it cannot
-     * resurface on the next launch — and promote the next queued clip.
-     * This is the "delete" half of re-link-or-delete; the "re-link" half
-     * is saving its transcript (submit/retry), which links the clip into
-     * an utterance row.
+     * Discard the current pending clip and promote the next queued clip. The
+     * audio is deleted only when no saved utterance references it (F-03); a
+     * linked clip is kept so the memory's original audio survives.
      */
     fun discardPendingClip() {
         val current = _state.value.pendingClip ?: return
-        runCatching { java.io.File(current.audioPath).delete() }
-        promoteNextPending("Discarded the untranscribed clip.")
+        launchOperation { token ->
+            val deleted = store.discard(current)
+            checkCurrent(token)
+            promoteNextPending(
+                if (deleted) "Discarded the untranscribed clip."
+                else "The clip is kept: its audio is linked to a saved memory."
+            )
+        }
     }
 
     /** Delete a damaged clip's file and drop it from the damaged list. */

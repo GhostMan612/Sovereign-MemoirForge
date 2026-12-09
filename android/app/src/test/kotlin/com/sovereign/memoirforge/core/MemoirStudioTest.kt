@@ -5,6 +5,9 @@ package com.sovereign.memoirforge.core
 
 import com.sovereign.memoirforge.TestVault
 import com.sovereign.memoirforge.ai.DeterministicInterviewerEngine
+import com.sovereign.memoirforge.ai.InterviewTurnContext
+import com.sovereign.memoirforge.ai.MemoirLlmEngine
+import com.sovereign.memoirforge.ai.PersonaPrefix
 import com.sovereign.memoirforge.data.*
 import com.sovereign.memoirforge.editor.MemoirExporter
 import com.sovereign.memoirforge.ui.CommandGate
@@ -504,5 +507,83 @@ class MemoirStudioTest {
             assertEquals(listOf("The swapped garage."), utterances.map { it.verbatimText })
             reopenedStudio.close()
         }
+    }
+
+    // F-03: a failed engine evaluation must not leave the user utterance
+    // behind, or a retry of the same clip inserts a duplicate row and a
+    // discard deletes audio that row still references.
+    @Test fun failedTurnRollsBackItsUtteranceSoARetryCannotDuplicateIt() = runTest {
+        val failing = FailingOnceEngine(engine)
+        studio = MemoirStudio(vault.memoir, vault.lexical, vault.persona, failing)
+        studio.initialize()
+        studio.newSession("Turn")
+        studio.submit("The garage smelled of acrid oil.")
+        assertTrue(studio.state.value.error?.contains("engine boom") == true)
+        assertEquals(0, vault.memoir.utterances().count { it.speaker == Speaker.USER })
+        studio.submit("The garage smelled of acrid oil.")
+        assertEquals(1, vault.memoir.utterances().count { it.speaker == Speaker.USER })
+    }
+
+    // F-03: a pending clip whose audio is linked to a saved memory is kept.
+    @Test fun discardingAPendingClipNeverDeletesAudioALinkedMemoryUses() = runTest {
+        val audioDir = temporary.newFolder("vault-audio")
+        val guarded = MemoirStudio(vault.memoir, vault.lexical, vault.persona, engine,
+            audioVaultDir = audioDir)
+        guarded.initialize()
+        guarded.newSession("Audio")
+        val session = guarded.state.value.activeSessionId!!
+        val linked = java.io.File(audioDir, "linked.m4a").apply { writeText("audio") }
+        val orphan = java.io.File(audioDir, "orphan.m4a").apply { writeText("audio") }
+        vault.memoir.appendUtterance(session, "saved memory", audioPath = linked.canonicalPath)
+        assertFalse(guarded.discardPendingClipAudio(AudioClip(session, linked.canonicalPath, 0, 1000)))
+        assertTrue(linked.exists())
+        assertTrue(guarded.discardPendingClipAudio(AudioClip(session, orphan.canonicalPath, 0, 1000)))
+        assertFalse(orphan.exists())
+    }
+
+    // F-04: a recovered clip from a finished session gets its own recovery
+    // session instead of being unretryable (and blocking the orb forever).
+    @Test fun recoveredClipFromAFinishedSessionGetsARecoverySession() = runTest {
+        studio.initialize()
+        studio.newSession("Closed session")
+        val closed = studio.state.value.activeSessionId!!
+        studio.endSession()
+        studio.submit("typed transcript",
+            AudioClip(closed, "/private/memoir_vault/audio/session_1_1.m4a", 0, 1000))
+        assertNull(studio.state.value.error)
+        val active = studio.state.value.activeSessionId!!
+        assertNotEquals(closed, active)
+        assertEquals("Recovered audio", vault.memoir.sessions().single { it.id == active }.title)
+        assertEquals(active, vault.memoir.utterances().first { it.speaker == Speaker.USER }.sessionId)
+    }
+
+    // F-04: a still-open recording session is re-activated for its clip.
+    @Test fun recoveredClipFromADanglingRecordingSessionReactivatesIt() = runTest {
+        studio.initialize()
+        studio.endSession()
+        val dangling = vault.memoir.createSession("Dangling", GrillingPreset.SENSORY)
+        studio.submit("typed transcript",
+            AudioClip(dangling, "/private/memoir_vault/audio/session_2_2.m4a", 0, 1000))
+        assertNull(studio.state.value.error)
+        assertEquals(dangling, studio.state.value.activeSessionId)
+        assertEquals(dangling,
+            vault.memoir.utterances().first { it.speaker == Speaker.USER }.sessionId)
+    }
+
+    private class FailingOnceEngine(private val delegate: MemoirLlmEngine) : MemoirLlmEngine {
+        private var remainingFailures = 1
+        override val status = delegate.status
+        override suspend fun loadModel(modelPath: String, contextTokens: Int, cpuThreads: Int) =
+            delegate.loadModel(modelPath, contextTokens, cpuThreads)
+        override suspend fun updatePersonaPrefix(prefix: PersonaPrefix) =
+            delegate.updatePersonaPrefix(prefix)
+        override suspend fun evaluateTurn(context: InterviewTurnContext) =
+            if (remainingFailures > 0) {
+                remainingFailures--
+                Result.failure(IllegalStateException("engine boom"))
+            } else delegate.evaluateTurn(context)
+        override suspend fun distillScene(rawUtterances: List<String>, voicePreservationBias: Float) =
+            delegate.distillScene(rawUtterances, voicePreservationBias)
+        override suspend fun unload() = delegate.unload()
     }
 }

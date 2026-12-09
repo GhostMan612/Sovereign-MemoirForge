@@ -1,4 +1,4 @@
-# Renée's Winter
+# Rosa's Winter
 
 ## Early years
 
@@ -10,7 +10,7 @@ A beginning.
 
 **Years:** 1990–1991
 
-Renée said, “the garage smelled of acrid oil.”
+Rosa said, “the garage smelled of acrid oil.”
 
 ## Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road Winter road homeward
 

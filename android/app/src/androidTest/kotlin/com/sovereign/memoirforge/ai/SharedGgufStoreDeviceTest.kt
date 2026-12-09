@@ -281,4 +281,24 @@ class SharedGgufStoreDeviceTest {
         assertFalse(File(sharedFolder, "tiny.gguf").exists())
         assertTrue(store.readIndex().none { it.file == "tiny.gguf" })
     }
+
+    // F-10: a failed install (wrong hash here) must leave an existing model
+    // of the same name untouched, and must not leave the staging document.
+    @Test fun failedInstallNeverDestroysAnExistingModel() {
+        val existing = tinyGguf("Existing")
+        File(sharedFolder, "target.gguf").writeBytes(existing)
+        val spec = ApprovedModel(
+            id = "test", displayName = "Test", fileName = "target.gguf",
+            sizeBytes = 4L, sha256 = "0".repeat(64), license = "Apache-2.0",
+            sourceRevision = "test", downloadUrl = "https://example.invalid/model.gguf",
+            paramsB = 0.1, quantFileType = 15
+        )
+        val source = File(legacyDir, "source.bin").apply { writeBytes(tinyGguf("New")) }
+        val failure = runCatching { store.installVerifiedFile("target.gguf", source, spec) }
+            .exceptionOrNull()
+        assertNotNull(failure)
+        assertTrue(failure!!.message!!.contains("failed verification"))
+        assertArrayEquals(existing, File(sharedFolder, "target.gguf").readBytes())
+        assertFalse(File(sharedFolder, "target.gguf.installing").exists())
+    }
 }

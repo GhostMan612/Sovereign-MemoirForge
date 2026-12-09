@@ -38,6 +38,16 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
     // instead re-deliver a stale hint to a late collector.
     private val _busyHints = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val busyHints = _busyHints.asSharedFlow()
+    // F-05: a failed vault open ends the session loop, so the error banner's
+    // Dismiss cannot be a queued studio command any more. This flag lets the
+    // UI show Retry and lets run() refuse instead of queueing forever.
+    private val _sessionFailed = MutableStateFlow(false)
+    val sessionFailed = _sessionFailed.asStateFlow()
+    // F-09: a persistent, dismissible notice (backup/restore outcome, startup
+    // recovery). It lives outside StudioState so periodic studio/voice
+    // emissions cannot overwrite it seconds after it is shown.
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice = _notice.asStateFlow()
     private data class Command(val action: suspend MemoirStudio.() -> Unit)
     private val commands = Channel<Command>(Channel.UNLIMITED)
     private var foreground = false
@@ -85,6 +95,13 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 (application as MemoirApplication).openStudio().also { it.initialize() }
             }
             studio = opened
+            _sessionFailed.value = false
+            // F-07/F-09: surface a startup recovery/rollback notice until the
+            // user dismisses it.
+            (application as MemoirApplication).startupNotice.value?.let { message ->
+                _notice.value = message
+                (application as MemoirApplication).startupNotice.value = null
+            }
             val playback = AudioVaultPlayer(application)
             player = playback
             val input = AndroidVoiceSttEngine(application, viewModelScope)
@@ -142,6 +159,7 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            _sessionFailed.value = true
             _state.value = StudioState(loading = false, error = failure.message ?: "Cannot open the private vault")
         } finally {
             // Stop voice first (it owns the recorder), then quiesce the studio.
@@ -161,7 +179,26 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun run(action: suspend MemoirStudio.() -> Unit) { commands.trySend(Command(action)) }
+    fun run(action: suspend MemoirStudio.() -> Unit) {
+        if (_sessionFailed.value && sessionJob?.isActive != true) {
+            _state.value = _state.value.copy(error = "The vault is not open. Tap Retry or restore a backup.")
+            return
+        }
+        commands.trySend(Command(action))
+    }
+
+    /** Dismisses the vault-open error without needing the (exited) session loop. */
+    fun clearError() { _state.value = _state.value.copy(error = null) }
+
+    /** F-05: restarts the studio session after a failed vault open. */
+    fun retrySession() {
+        if (sessionJob?.isActive == true) return
+        _state.value = _state.value.copy(loading = true, error = null)
+        sessionJob = viewModelScope.launch { runSession(this) }
+    }
+
+    /** F-09: dismisses the persistent notice banner. */
+    fun dismissNotice() { _notice.value = null }
     fun importModel(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver
         run { importModel { resolver.openInputStream(uri) } }
@@ -226,12 +263,11 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                 app.contentResolver.openOutputStream(uri)?.use { stream ->
                     manager.exportTo(stream)
                 } ?: error("Cannot open the selected backup file")
-                _state.value = _state.value.copy(
-                    reply = "Backup written. Keep the file somewhere safe — uninstalling deletes the private vault.")
+                _notice.value =
+                    "Backup written. Keep the file somewhere safe — uninstalling deletes the private vault."
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                _state.value = _state.value.copy(
-                    error = failure.message ?: "Backup failed")
+                _notice.value = "Backup failed: ${failure.message ?: "unknown error"}"
             }
         }
     }
@@ -264,12 +300,10 @@ class MemoirViewModel(application: Application) : AndroidViewModel(application) 
                         manager.restore(stream, hooks)
                     } ?: error("Cannot open the selected backup file")
                 }
-                _state.value = _state.value.copy(
-                    reply = "Backup restored. Your vault is back to the backup's contents.")
+                _notice.value = "Backup restored. Your vault is back to the backup's contents."
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                _state.value = _state.value.copy(
-                    error = failure.message ?: "Restore failed")
+                _notice.value = "Restore failed: ${failure.message ?: "unknown error"}"
             } finally {
                 sessionJob = viewModelScope.launch { runSession(this) }
             }
