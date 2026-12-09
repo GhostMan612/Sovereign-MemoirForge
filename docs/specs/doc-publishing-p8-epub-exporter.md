@@ -322,3 +322,77 @@ the same package:
 Waits on **D1** (Markdown-only vs PDF/EPUB/DOCX fan-out — still Glenn's
 call), like the rest of this plan. If D1 is Markdown-only, this follow-up
 closes with the plan.
+
+## Follow-up — 260 KB content-file split rule (REA pass 3, P3-23)
+
+- **Source:** Calibre C-2 (kovidgoyal/calibre, GPL-3.0 — **ideas-only**; REA
+  pass 3 §5, Worker F §2). Head read in pass 3:
+  `934dbc1af3680e504795206b5768ea5a434b77ce`, 2026-12-08. No Calibre code was
+  copied or ported; only the size behaviour is specified here, in
+  MemoirForge's own terms. License re-verified live 9 Dec 2026 (API
+  `license: GPL-3.0`; head has since moved to
+  `5b86d30b7d42ea254163d5675833e1921784e083`, 2026-12-09 — the pass-3 SHA
+  above is the pinned reference).
+- **Status:** spec-only follow-up item to this plan, not a redesign. Nothing
+  else in this spec changes. Do not touch the NCX follow-up above; this rule
+  is additive to it.
+
+### The gap
+
+This plan emits one file per chapter (`chNN.xhtml`) with no size bound. A
+long memoir chapter can exceed the reader-safety threshold Calibre's own
+defaults enforce: Calibre splits any HTML file larger than **260 KB** by
+default (`--flow-size`, default 260 KB — "most EPUB readers cannot handle
+large file sizes… the size required for Adobe Digital Editions"; 0 disables).
+A ~50k-word chapter is roughly that order of emitted XHTML (Worker F's
+arithmetic, untested). This is the single most concrete gap Calibre's
+defaults expose in P8.
+
+### The rule
+
+When a chapter's emitted XHTML would exceed **260 KB**, split it into
+`chNN-partN.xhtml` parts (`ch01-part1.xhtml`, `ch01-part2.xhtml`, …):
+
+1. Split only at a scene/paragraph boundary — never mid-paragraph, never
+   mid-blockquote, never inside a verbatim block. The split point is a
+   structural boundary in the `Manuscript` AST, not a byte offset in the
+   emitted file.
+2. Part 1 carries the chapter `<h1>`; continuation parts carry no repeated
+   heading (they are continuations, not new chapters).
+3. Every part is listed in the OPF `<manifest>` with
+   `media-type="application/xhtml+xml"` and in the `<spine>` in reading
+   order, immediately after the previous part — the manifest/spine
+   completeness test (acceptance #2) covers parts exactly as it covers
+   chapters.
+4. The nav entry for the chapter points at part 1; the NCX `navMap` entry
+   likewise. Parts beyond part 1 get no separate nav/NCX entry — the
+   chapter is one TOC entry, however many files it spans.
+5. `anchorId`s are unchanged by the split: an anchor lives in whichever part
+   contains its block, and nav/NCX hrefs resolve to the part file that
+   contains it.
+6. **Alternative, recorded here for the build PR to choose:** instead of
+   splitting, record the 260 KB limit as a **build-time assertion** — the
+   exporter fails the build (test) when any single content file would exceed
+   260 KB, and the chapter is shortened or split by hand. Either the split
+   rule or the assertion ships; the build PR records which, and does not
+   silently ship neither.
+
+### Acceptance (extends the P8 test list)
+
+11. **Split test:** a golden chapter whose emitted XHTML exceeds 260 KB is
+    emitted as `chNN-part1.xhtml` + `chNN-part2.xhtml` (or more); no part
+    exceeds 260 KB; every part is in the manifest and spine in order; the
+    nav/NCX chapter entry points at part 1; acceptance #2 (completeness)
+    and #4 (nav) still pass unchanged. If the build PR chose the assertion
+    instead, the test asserts the exporter fails loudly above 260 KB and
+    the PR body records the choice.
+12. **Boundary test:** a split never lands mid-paragraph — every part parses
+    as well-formed XHTML on its own (strict XML parser, same as acceptance
+    #3), and no `<p>`, `<blockquote>`, or verbatim block is cut across two
+    files.
+
+### Gate
+
+Waits on **D1** (Markdown-only vs PDF/EPUB/DOCX fan-out — still Glenn's
+call), like the rest of this plan. If D1 is Markdown-only, this follow-up
+closes with the plan.
