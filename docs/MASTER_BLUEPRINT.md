@@ -9,7 +9,7 @@ Sovereign MemoirForge is an offline-first, hands-free autobiographical interview
 1. **Read-Only Reference vs. Mutable Vault Split:**
    - `lexical_ref.db` (read-only asset/download): sensory verbs, crutch words, synonyms, etymology/cadence cues, and era-tagged Proust prompts. Updating lexical data never touches user stories.
    - `memoir.db` (mutable SQLite WAL + FTS5): sessions, verbatim `utterances`, edited `scenes`, `chapters`, `entities`, `entity_mentions`, and `open_loops`.
-   - `filesDir/memoir_vault/audio/`: raw compressed `.m4a` (AAC) or `.ogg` (Opus) voice clips linked by `utterances.audio_path`. Raw utterances are append-only primary sources; AI polishing writes exclusively to `scenes`.
+   - `filesDir/memoir_vault/audio/`: raw compressed `.m4a` (AAC) voice clips linked by `utterances.audio_path` (the vault recorder and confinement rule accept `.m4a` only; `.ogg` is not read). Raw utterances are append-only primary sources; AI polishing writes exclusively to `scenes`.
 2. **Sequential Voice Orb State Machine (4 GB RAM Safe):**
    - On `TIER_4GB_COMPACT` (Moto G 2025, ~1.2–1.8 GB usable AI RAM), STT, GGUF inference, and TTS must never peak concurrently.
    - Allowed transitions: `IDLE -> LISTENING -> EVALUATING -> (LISTENING | SPEAKING) -> DISTILL -> IDLE`.

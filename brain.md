@@ -17,7 +17,7 @@ schema/memoir_v1.sql        # mutable vault schema (7 tables)
 schema/lexical_ref_v1.sql   # read-only lexical reference schema
 etl/build_seed_db.py        # deterministic seed generator + manifest
 docs/MASTER_BLUEPRINT.md    # Phase 0 invariants, orb state machine
-docs/specs/                 # 13 build-ready specs (decisions live here)
+docs/specs/                # 17 build-ready specs (decisions live here)
 docs/handbooks/             # placed masterbook PDFs
 persona_templates/          # app interviewer persona (NOT this overlay)
 ```
@@ -36,8 +36,8 @@ persona_templates/          # app interviewer persona (NOT this overlay)
    design — no audio, no cast/mention data, no open questions unless
    their appendices are on — and the app says so.
 3. **The vault is private and local.** No cloud, no sync, no account.
-   Uninstall deletes it. The binary backup is the only way out, and
-   (NEW-01) it currently has no UI entry point.
+   Uninstall deletes it. The binary backup (Settings → Back up now) and
+   the SAF Markdown export are the only ways out.
 
 ## Key modules
 
@@ -64,9 +64,9 @@ persona_templates/          # app interviewer persona (NOT this overlay)
   (BR-17). `core/MemoirStudio.kt`: `writeExport` renders to staging,
   verifies byte count + SHA-256, then delivers via `ui/ExportWriter.kt`
   (8,192-byte chunked SAF copy, mid-copy failure reworded, fresh
-  destination deleted — R-04/R-06). `writeExportStreaming` exists and
-  is byte-identical, but the live path still calls `writeExport`
-  (R-20 residual — the one-call-site fix).
+  destination deleted — R-04/R-06). The live path calls
+  `writeExportStreaming` (R-20, PR #49); the old full-String `writeExport`
+  path no longer exists.
 - **Backup / restore** — `data/BackupRestoreManager.kt`: `exportTo()`
   (`quick_check` → `VACUUM INTO` → `quick_check` on snapshot →
   `manifest.json` → ZIP in 64 KB chunks); `restore()` (staged restore:
@@ -112,7 +112,7 @@ persona_templates/          # app interviewer persona (NOT this overlay)
 
 ## Where decisions live
 
-`docs/specs/` — 13 files. Each names its gating decision in the
+`docs/specs/` — 17 files. Each names its gating decision in the
 header: `doc-publishing-p3-orb-gate.md` (EX-02), `p6-canonical-ast.md`
 (D1), `p7-pdf-exporter.md` (D1+D8), `p8-epub-exporter.md` (D1),
 `p9-docx-exporter.md` (D1), `p10-book-identity.md` (D1+D8),
@@ -126,16 +126,17 @@ calls them, or spec the next step.
 ## How to verify
 
 - **CI is the gate.** One workflow (`.github/workflows/ci.yml`,
-  job `verify`, on push + pull_request): ETL seed build + verify,
-  `cmp` the bundled seed byte-for-byte, JVM tests + lint +
-  `assembleDebug`, 16 KB ELF alignment + `zipalign` checks. There is
-  no Android SDK on this VM — never claim a local build.
-- **Tests:** JVM suite under `android/app/src/test/` (405 tests at
-  round-2 closeout on main `3b7da70`; ~445 `@Test` annotations at
-  `c62a109` per R-1 — re-count from the CI artifact, do not quote
-  either figure as current). Device tests under
+  job `verify`, on push + pull_request): ETL `--check` (logical dump,
+  no writes) + the ETL self-tests, JVM tests + lint + `assembleDebug`,
+  16 KB ELF alignment + `zipalign` checks. Run local Gradle only where
+  an Android SDK is configured; a local build claim without a green CI
+  run is untested.
+- **Tests:** JVM suite under `android/app/src/test/` (**492 executed,
+  56 suites, 0 failures** at the WO-008 close-out `ea929c7`; one
+  parameterised class contributes extra executions). Re-count from the CI
+  artifact, do not quote this figure as current. Device tests under
   `android/app/src/androidTest/` run on device/emulator only; no CI
-  step runs them yet (workflow-scope).
+  step runs them yet (workflow-scope; 20 tests, never executed).
 - **Read the PR diff back before merging.** Rebase onto current main
   first when main moved under overlapping files — squash merges
   combine textually clean but semantically wrong (round-1 lesson:
@@ -149,15 +150,17 @@ calls them, or spec the next step.
   CI step, Kover report artifact upload, `connectedDebugAndroidTest`
   CI step. The token cannot touch `.github/workflows/*`.
 
-## Known gaps (R-1, 8 Dec — not a wishlist)
+## Known gaps (R-1, 8 Dec; WO-007/WO-008 closures applied)
 
 No canonical AST, no PDF/EPUB/DOCX, no book identity, no cover, no
 bundled fonts (all D1/D8-gated specs); export dropped when the orb is
-busy (R-05/EX-02); backup/restore has no UI (NEW-01); media
-portability unwired (BR-07); no migration chain (BR-11); no `.sbk`
-encryption (BR-14, D6+KDF); vault plaintext at rest (M-05); MIC +
-32 kbps AAC ASR feed (M-02); no EXIF/GPS infrastructure (m-10, gated
-on R-08/R-14); FGS permissions declared with no foreground service
-(m-12); damaged-clip path unreachable at startup (NEW-02, minor).
-Full per-finding evidence is in
-`~/workspace/sovereign-memoirforge-docs/r1-2026-12-08/`.
+busy (R-05/EX-02); media portability unwired (BR-07); no migration
+chain (BR-11); no `.sbk` encryption (BR-14, D6+KDF); vault plaintext at
+rest (M-05); MIC + 32 kbps AAC ASR feed (M-02); no EXIF/GPS
+infrastructure (m-10, gated on R-08/R-14); FGS permissions declared with
+no foreground service (m-12); damaged-clip path unreachable at startup
+(NEW-02, minor). Closed since R-1: backup/restore UI (NEW-01), streaming
+export wiring (R-20), barge-in grace (m-03), and the 12 prioritized
+findings of the 8 Dec adversarial audit (WO-007/WO-008). Full per-finding
+evidence is in `docs/AUDIT_REPORT_ADVERSARIAL_2026-12-08.md` and the R-1
+reports under `~/workspace/sovereign-memoirforge-docs/r1-2026-12-08/`.

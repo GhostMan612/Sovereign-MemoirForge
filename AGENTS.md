@@ -1,7 +1,7 @@
 # AGENTS.md — Sovereign-MemoirForge
 
 Agent operating notes for this repo. There was no `AGENTS.md` before
-the 4-file foundation (PR #49, 8 Dec 2026); this file was created
+the 4-file foundation (PR #50, 8 Dec 2026); this file was created
 with it so the standing rules have a real home to be cited from.
 There is no `RULES.md` in this repo — do not invent or cite one.
 
@@ -42,10 +42,13 @@ works. They point at the record (`docs/state/`, `docs/REPO_STATE.md`,
 
 - Public Kotlin Android app, `com.sovereign.memoirforge`. Target
   baseline: Motorola Moto G (2025), 4 GB RAM, ≤ 1.1 GB GGUF ceiling.
-- Main `c62a109` at foundation time (8 Dec 2026). `docs/REPO_STATE.md`
-  is stale (snapshots `3b7da70`); `docs/state/` arrives with unmerged
-  draft PR #45 — see `memory.md`.
-- The three 5 Dec audits are NOT RECONCILED (R-1, 8 Dec). Remaining
+- Main `ea929c7` after WO-007 (PR #59) and WO-008 (PR #60). `docs/REPO_STATE.md`
+  was refreshed to live state by PR #58; re-read it rather than quoting a SHA
+  from here. `docs/state/` is not on main: draft PR #45 was closed as a
+  superseded snapshot on 8 Dec 2026.
+- The three 5 Dec audits are NOT RECONCILED (R-1, 8 Dec). The 8 Dec adversarial
+  audit's 12 prioritized findings were closed by WO-007 + WO-008; its minor
+  findings remain in `docs/AUDIT_REPORT_ADVERSARIAL_2026-12-08.md`. Remaining
   work is decision-gated, device-only, or workflow-scope.
 - `persona_templates/` holds the *app's* interviewer persona. The
   root `soul.md` / `intent.md` / `memory.md` / `brain.md` are the

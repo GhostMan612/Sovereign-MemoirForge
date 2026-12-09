@@ -1,27 +1,29 @@
 # Sovereign-MemoirForge — repo state snapshot (8 Dec 2026, after R-1 re-verification closeout)
 
 Generated from LIVE state (GitHub API + local clone), 8 Dec 2026. Not from
-memory. **Stale since:** replaces the `3b7da70` snapshot merged in PR #31
-(round-2 closeout, 6 Dec 2026, main `b5654cc`), which is wrong on main SHA,
-test count (405 → 488), open PRs (0 → 1), and one audit claim (see the m-04
-correction below). `README.md`'s status line still states the old snapshot
-(`3b7da70`, 405 tests, 0 open PRs) — it was not updated by this refresh and
-is stale on all three counts.
+memory. Updated after the R-1 closeout for WO-007 (PR #59), WO-008 (PR #60),
+and the WO-009 housekeeping pass — the head SHA below is the last verified one,
+so re-read the remote rather than quoting this file. It replaces the `3b7da70`
+snapshot merged in PR #31 (round-2 closeout), which was wrong on main SHA,
+test count, open PRs, and one audit claim (see the m-04 correction below).
+`README.md` is pointer-style now and no longer quotes a stale head.
 
 ## Head
 
 - Repo: `GhostMan612/Sovereign-MemoirForge` (public)
 - Default branch: `main`
 - Main SHA (verified live via `gh api`, matches local clone):
-  `1bc546f` — "m-03: barge-in grace — start the recorder before the onset
-  gate confirms (#57)", merged 2026-12-08T10:31:05Z
-- Tags: `v0.2.0-alpha` (at `feea689`), `v0.1.0-alpha` (at `3a2c1a2`)
-- Local clone: `~/workspace/repos/Sovereign-MemoirForge`, clean, on main
-  at the same SHA before this snapshot branch was cut.
+  `ea929c7` — "fix(wo-008): stop barge-in TTS self-recording, keep clips on
+  tab switch, drop in-app downloader (#60)", merged 2026-12-08. WO-007
+  (`e791bff`, PR #59) precedes it.
+- Tags: `v0.2.0-alpha` (at `feea689`), `v0.1.0-alpha` (at `3a2c1a2`);
+  `v0.3.0-alpha` is cut from current main after WO-009.
+- Local clone: this checkout, clean, on main at the same SHA before the
+  WO-009 branch was cut.
 - Root foundation (PR #50): `soul.md`, `intent.md`, `memory.md`, `brain.md`,
   `AGENTS.md` at the repo root — read order soul → intent → memory →
-  brain, per `AGENTS.md`. `docs/state/` is NOT on main; it arrives only
-  with unmerged draft PR #45 (see Open PRs).
+  brain, per `AGENTS.md`. `docs/state/` is NOT on main; draft PR #45 was
+  closed as a superseded snapshot on 8 Dec 2026.
 
 ## What this repo is
 
@@ -39,8 +41,8 @@ rewrite original wording.
 
 ### Round 3 — 7–8 Dec 2026: handbooks, GGUF hardening, splash, R-1 fixes, REA, foundation
 
-Main moved `3b7da70` → `1bc546f` across twenty-six squash merges (PRs
-#32–#57 except #45, which is open), all green-head + MERGEABLE/CLEAN, all
+Main moved `3b7da70` → `ea929c7` across twenty-eight squash merges (PRs
+#32–#60 except #45, which was closed), all green-head + MERGEABLE/CLEAN, all
 branches pruned after confirming each merge commit. Full per-PR record
 (heads, merge commits, CI runs) is in the table below; the round-1/round-2
 record is in
@@ -73,6 +75,9 @@ record is in
 | #55 | NEW-01: wire binary backup/restore into Settings | `5e9fc32` | `e6bfff9` | 48029811978, 48029755030 |
 | #56 | docs(specs): search snippets + unified scoped search behavioral spec (Palimpsest) | `61c361f` | `cc3d102` | 48029819408, 48029802942 |
 | #57 | m-03: barge-in grace — start the recorder before the onset gate confirms | `0235a54` | `1bc546f` | 48037771347, 48037760362 |
+| #58 | docs(state): REPO_STATE refresh — R-1 closeout | `2aea54b` | `7ae6bc9` | 48044415121 |
+| #59 | fix(wo-007): integrity, privacy and seed-pipeline audit findings | `fd3befb` | `e791bff` | 48196078928, 48196035498 |
+| #60 | fix(wo-008): barge-in capture hygiene, M-01 tab switch, zero-INTERNET acquisition | `1690d07` | `ea929c7` | 48210697437, 48210691688 |
 
 (CI runs for the docs-only handbook placements #32–#41 were not re-pulled
 for this snapshot; every PR in the table was verified merged with a merge
@@ -106,18 +111,14 @@ each PR head, both `success`.)
   with a message naming the space needed and available.
 - **Splash** (PR #44, `0e862c0`): three-layer startup screens, HuntingDog
   P6 pattern.
-- **488 JVM tests, 0 failures, 0 ignored, 100%, 9.471 s** — read from the
-  CI artifact of run 48035299897 (verify, head `cc3d102` = PR #56 merge
-  commit, the latest completed main run at write time),
-  `reports/tests/testDebugUnitTest/index.html` (evidence saved at
-  `~/workspace/sovereign-memoirforge-docs/ci-evidence/run-48035299897/`).
-  Cross-check: 468 `@Test` annotations in the clone at `1bc546f`
-  (executed count is higher because of parameterised tests). The old
-  "405 JVM tests" figure (PR #31 snapshot, from run 47732526968) is
-  superseded; round 3 added 83 executed tests. Caveat: the push run for
-  the current head `1bc546f` (run 48040515965) was still `queued` at
-  write time, so the 488 figure is one merge behind head; PR #57's own
-  runs (48037771347, 48037760362) are both `success`.
+- **492 JVM tests, 0 failures, 0 skipped, 56 suites** at the WO-008
+  close-out (`ea929c7`), verified locally and by the green CI run
+  48210697437 (verify, PR #60 head `1690d07`). Cross-check: 468 `@Test`
+  annotations at that head (executed count is higher because of one
+  parameterised class). Progression: 405 (round 2) → 488 (PR #56) → 503
+  (WO-007) → 492 (WO-008: the in-app downloader suite and the m-03 grace
+  tests were deleted, the settle/navigation/URL tests added). Re-count from
+  CI; do not quote any of these as current.
 
 ### Round 2 — 6–7 Dec 2026 reconciliation closeout, 11 merges
 
@@ -232,24 +233,22 @@ predecessor, PR #18).
   flagged in PR #19's body matches no publisher and no longer appears
   anywhere in that spec, so that flag is closed from this repo's side.
   Round 3 extended the header metadata + FileType table to IQ/BF16/TQ
-  (PR #51, `11e5a79`, llama.cpp L-4/L-5).
+  (PR #51, `11e5a79`, llama.cpp L-4/L-5). WO-008 removed the in-app model
+  downloader while keeping zero `INTERNET`: the missing-model list opens the
+  exact GGUF file URL in a browser and the file returns through the SAF import
+  picker, so the D4/D14 download legs in
+  `docs/specs/gguf-shared-store-device-checks.md` are superseded.
 
-## Open PRs (1) / open issues (0)
+## Open PRs (0) / open issues (0)
 
-- **PR #45 — `docs(state): VM state handoff snapshot 2026-12-07`** —
-  OPEN, draft, head `24083c4d1976badfa47768f1f96d312e599ae29d`, branch
-  `docs/state-2026-12-07`, base `main`. CI on its head: runs 47986755591
-  (`pull_request`, success) and 47986727391 (`push`, success), both
-  `verify`. Mergeability re-queried live at write time: `mergeable:
-  true`, `mergeable_state: clean` (first read transiently `null` /
-  `unknown`, as this repo does after main moves). **NOT merged — draft-only
-  by its handoff scope; its merge is Glenn's call.** Note: its
-  `docs/state/REPO_STATE.md` snapshot is itself stale against current
-  main (7 Dec base), so merging it would land a stale state copy
-  alongside this fresh one.
-- No open issues (verified live; `open_issues_count` 1 counts the open
-  PR). All other reconciliation PRs (#1–#44, #46–#57) are merged; the
-  full per-PR record is in the round-1 reconciliation report at
+- **PR #45** (`docs(state): VM state handoff snapshot 2026-12-07`) was
+  **closed on 8 Dec 2026** as a superseded snapshot: it was based on 7 Dec
+  main, duplicated `docs/REPO_STATE.md` and `docs/specs/`, and would have
+  landed stale. Its branch `docs/state-2026-12-07` stays on the remote if
+  the handoff is ever wanted deliberately.
+- No open issues (verified live). All reconciliation PRs (#1–#44,
+  #46–#60) are merged; the full per-PR record is in the round-1
+  reconciliation report at
   `~/workspace/sovereign-memoirforge-docs/reconciliation-2026-12-06.md`
   and in the round-3 table above.
 
@@ -260,8 +259,10 @@ R-1 reports (8 Dec 2026 ~02:40 CST, re-verified live against main
 `c62a109`, reports under
 `~/workspace/sovereign-memoirforge-docs/r1-2026-12-08/`): every finding
 re-checked in code. The remainders are decision-gated, device-only, or
-workflow-scope — plus two VM-fixable items that round 3 has since fixed
-(R-20 via PR #49, NEW-01 via PR #55, m-03 grace via PR #57).
+workflow-scope — plus three VM-fixable items that round 3 has since fixed
+(R-20 via PR #49, NEW-01 via PR #55, m-03 grace via PR #57). WO-007/WO-008
+then closed the 12 prioritized findings of the 8 Dec adversarial audit
+(`docs/AUDIT_REPORT_ADVERSARIAL_2026-12-08.md`).
 
 ### Offline Document Publishing lens audit (vs `d73a788`) — 3 blockers / 15 majors / 8 minors
 
