@@ -306,4 +306,48 @@ class RestoreTest {
         assertTrue(hooks.quiesced)
         assertLiveReads("Acrid oil in the garage.")
     }
+
+    private fun recoveryManager(db: File, dir: File) = BackupRestoreManager(
+        dbFile = db,
+        cacheDir = File(dir, "cache"),
+        connectionFactory = { file, readOnly -> JdbcSqlConnection(file, readOnly) },
+        freeBytes = { Long.MAX_VALUE },
+        clock = { 1_700_000_000_000L }
+    )
+
+    // F-06: a restore that crashed after moving the live DB into rollback/
+    // must be recovered at startup, not presented as an empty vault.
+    @Test fun interruptedRestoreIsRecoveredWhenTheLiveDatabaseIsMissing() {
+        val dir = temporary.newFolder("recovery")
+        val db = File(dir, "memoir.db")
+        MemoirDatabase(JdbcSqlConnection(db), schema).use {
+            it.createSession("Porch", GrillingPreset.SENSORY)
+        }
+        val rollback = File(dir, "rollback").apply { mkdirs() }
+        java.nio.file.Files.move(db.toPath(), File(rollback, "memoir.db").toPath())
+        assertFalse(db.exists())
+
+        assertTrue(recoveryManager(db, dir).recoverInterruptedRestore())
+        assertTrue(db.exists())
+        assertFalse(rollback.exists())
+        MemoirDatabase(JdbcSqlConnection(db), schema).use {
+            assertEquals(listOf("Porch"), it.sessions().map { session -> session.title })
+        }
+    }
+
+    // F-06: a healthy live DB means the swap completed; the stale rollback is
+    // discarded and nothing is reported as recovered.
+    @Test fun staleRollbackIsDiscardedWhenTheLiveDatabaseIsHealthy() {
+        val dir = temporary.newFolder("stale")
+        val db = File(dir, "memoir.db")
+        MemoirDatabase(JdbcSqlConnection(db), schema).use {
+            it.createSession("Porch", GrillingPreset.SENSORY)
+        }
+        val rollback = File(dir, "rollback").apply { mkdirs() }
+        java.nio.file.Files.copy(db.toPath(), File(rollback, "memoir.db").toPath())
+
+        assertFalse(recoveryManager(db, dir).recoverInterruptedRestore())
+        assertFalse(rollback.exists())
+        assertTrue(db.exists())
+    }
 }

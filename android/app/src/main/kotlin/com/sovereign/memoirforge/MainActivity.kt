@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
                 val voice by model.voice.collectAsStateWithLifecycle()
                 val playing by model.playingPath.collectAsStateWithLifecycle()
                 val page by destination.collectAsStateWithLifecycle()
+                val sessionFailed by model.sessionFailed.collectAsStateWithLifecycle()
+                val notice by model.notice.collectAsStateWithLifecycle()
                 var draft by rememberSaveable { mutableStateOf("") }
                 var requestedHandsFree by remember { mutableStateOf(false) }
                 var hasPendingExport by rememberSaveable { mutableStateOf(false) }
@@ -157,11 +159,25 @@ class MainActivity : ComponentActivity() {
                 }) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
                         Column(Modifier.fillMaxSize()) {
+                        notice?.let { message ->
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(message, Modifier.weight(1f),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    TextButton(onClick = { model.dismissNotice() }) { Text("Dismiss") }
+                                }
+                            }
+                        }
                         (voice.error ?: state.error)?.let { error ->
                             Surface(color = MaterialTheme.colorScheme.errorContainer) {
-                                Row(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
                                     Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                                    TextButton(onClick = { model.clearVoiceError(); model.run { clearError() } }) { Text("Dismiss") }
+                                    if (sessionFailed) {
+                                        TextButton(onClick = { model.retrySession() }) { Text("Retry") }
+                                    }
+                                    TextButton(onClick = { model.clearVoiceError(); model.clearError() }) { Text("Dismiss") }
                                 }
                             }
                         }

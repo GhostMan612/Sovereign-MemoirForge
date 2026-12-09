@@ -34,6 +34,12 @@ class StudioVoiceTurnStore(private val studio: MemoirStudio) : VoiceTurnStore {
         requireSuccess()
     }
 
+    override suspend fun discard(clip: AudioClip): Boolean = withContext(Dispatchers.IO) {
+        val deleted = studio.discardPendingClipAudio(clip)
+        requireSuccess()
+        deleted
+    }
+
     private fun requireSuccess() {
         studio.state.value.error?.let { error(it) }
     }

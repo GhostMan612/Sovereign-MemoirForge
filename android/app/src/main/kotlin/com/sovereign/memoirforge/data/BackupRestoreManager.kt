@@ -395,16 +395,23 @@ class BackupRestoreManager(
      * behind. When the live DB is missing or corrupt, the verified rollback
      * copy is the last good vault: put it back (keeping the corrupt live
      * file aside). When the live DB is healthy, the swap already completed
-     * and the stale rollback is redundant. Runs before quiesce; in the
-     * healthy case it only deletes a stale directory.
+     * and the stale rollback is redundant. Runs at startup and before a new
+     * restore; in the healthy case it only deletes a stale directory.
+     *
+     * Returns true when a rollback copy was actually put back, so the caller
+     * can tell the user instead of silently presenting a different vault.
      */
-    private fun recoverInterruptedRestore() {
+    fun recoverInterruptedRestore(): Boolean {
         val rollbackDir = File(dbFile.parentFile, "rollback")
+        // A crash mid-swap can also leave the staged copy behind; it is never
+        // authoritative (the rollback copy is), so it is always removed.
+        File(dbFile.parentFile, dbFile.name + ".restore-tmp").delete()
         val backup = File(rollbackDir, dbFile.name)
         if (!backup.exists()) {
             rollbackDir.deleteRecursively()
-            return
+            return false
         }
+        var recovered = false
         if (!dbFile.exists() || !quickCheck(dbFile)) {
             check(quickCheck(backup)) {
                 "A previous restore did not complete and its rollback copy is damaged"
@@ -415,8 +422,10 @@ class BackupRestoreManager(
             deleteStaleSidecars(dbFile)
             moveAside(backup, dbFile)
             check(quickCheck(dbFile)) { "The recovered rollback copy failed its integrity check" }
+            recovered = true
         }
         rollbackDir.deleteRecursively()
+        return recovered
     }
 
     private fun moveAside(file: File, aside: File) {

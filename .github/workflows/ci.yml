@@ -25,11 +25,11 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Build and verify deterministic seed
-        run: python3 etl/build_seed_db.py
+      - name: Build and verify deterministic seed (logical dump, no writes)
+        run: python3 etl/build_seed_db.py --check
 
-      - name: Verify generated seed is bundled byte-for-byte
-        run: cmp etl/out/lexical_seed.db android/app/src/main/assets/lexical_seed.db
+      - name: Run ETL self-check tests
+        run: python3 -m unittest discover -s etl -p "test_*.py" -v
 
       - name: Set up Android SDK, NDK, and CMake
         uses: android-actions/setup-android@v4

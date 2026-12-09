@@ -629,43 +629,75 @@ class SharedGgufStore(
      */
     fun installVerifiedFile(fileName: String, source: File, spec: ApprovedModel): ScannedModel {
         val folder = resolveFolder() ?: error("Shared model folder is not set up")
-        folder.findFile(fileName)?.delete()
-        val doc = folder.createFile("application/octet-stream", fileName)
-            ?: error("Cannot create the shared model file: $fileName")
+        val existing = folder.findFile(fileName)
+        if (existing != null) {
+            val existingHash = runCatching { hashDocument(existing) }.getOrNull()
+            if (existingHash == spec.sha256) {
+                publishIndex(listOf(indexEntry(fileName, spec, existingHash)))
+                return scanned(fileName, spec, existingHash)
+            }
+        }
+        // Copy into a staging document and verify it BEFORE touching any
+        // existing model of the same name: a failed copy, hash or publish
+        // never destroys the working model.
+        val stagingName = "$fileName.installing"
+        folder.findFile(stagingName)?.delete()
+        val staging = folder.createFile("application/octet-stream", stagingName)
+            ?: error("Cannot create the shared model file: $stagingName")
+        var aside: DocumentFile? = null
         try {
-            resolver.openOutputStream(doc.uri)?.use { out ->
+            resolver.openOutputStream(staging.uri)?.use { out ->
                 FileInputStream(source).use { input -> input.copyTo(out, 64 * 1024) }
             } ?: error("Cannot write the shared model file: $fileName")
-            val actual = hashDocument(doc)
-            if (actual != spec.sha256) {
-                doc.delete()
-                error("Model failed verification: $fileName")
+            val actual = hashDocument(staging)
+            if (actual != spec.sha256) error("Model failed verification: $fileName")
+            val installedBytes = staging.length()
+            if (existing != null) {
+                val asideName = "$fileName.superseded"
+                folder.findFile(asideName)?.delete()
+                check(existing.renameTo(asideName)) { "Cannot set the existing model aside: $fileName" }
+                aside = folder.findFile(asideName)
             }
-            // D12 single-writer: the app that downloads a model writes its entry.
-            publishIndex(
-                listOf(
-                    IndexEntry(
-                        file = fileName, name = spec.displayName,
-                        sourceUrl = spec.downloadUrl, sha256 = actual,
-                        paramsB = spec.paramsB, quant = GgufHeader.fileTypeName(spec.quantFileType),
-                        bytes = spec.sizeBytes, addedBy = appContext.packageName,
-                        addedAt = Instant.now().toString(),
-                        verifiedAt = Instant.now().toString()
-                    )
-                )
-            )
-            return ScannedModel(
-                fileName = fileName, displayName = spec.displayName, architecture = "",
-                quant = GgufHeader.fileTypeName(spec.quantFileType),
-                quantBitsPerParam = GgufHeader.quantBitsPerParam(spec.quantFileType),
-                paramsB = spec.paramsB, bytes = spec.sizeBytes, sha256 = actual,
-                verified = true, source = ModelInfoSource.BOTH
-            )
+            check(staging.renameTo(fileName)) { "Cannot publish the verified shared model: $fileName" }
+            aside?.delete()
+            aside = null
+            publishIndex(listOf(indexEntry(fileName, spec, actual, installedBytes)))
+            return scanned(fileName, spec, actual, installedBytes)
         } catch (failure: Exception) {
-            runCatching { doc.delete() }
+            runCatching { staging.delete() }
+            // Best-effort rollback: put the previous model back under its name.
+            val previous = aside
+            if (previous != null) runCatching { previous.renameTo(fileName) }
             throw failure
         }
     }
+
+    private fun indexEntry(
+        fileName: String,
+        spec: ApprovedModel,
+        sha256: String,
+        bytes: Long = spec.sizeBytes
+    ) = IndexEntry(
+        file = fileName, name = spec.displayName,
+        sourceUrl = spec.downloadUrl, sha256 = sha256,
+        paramsB = spec.paramsB, quant = GgufHeader.fileTypeName(spec.quantFileType),
+        bytes = bytes, addedBy = appContext.packageName,
+        addedAt = Instant.now().toString(),
+        verifiedAt = Instant.now().toString()
+    )
+
+    private fun scanned(
+        fileName: String,
+        spec: ApprovedModel,
+        sha256: String,
+        bytes: Long = spec.sizeBytes
+    ) = ScannedModel(
+        fileName = fileName, displayName = spec.displayName, architecture = "",
+        quant = GgufHeader.fileTypeName(spec.quantFileType),
+        quantBitsPerParam = GgufHeader.quantBitsPerParam(spec.quantFileType),
+        paramsB = spec.paramsB, bytes = bytes, sha256 = sha256,
+        verified = true, source = ModelInfoSource.BOTH
+    )
 
     /** SHA-256 values this app has loaded before (explicit user confirmation, §11). */
     fun wasLoadedBefore(sha256: String): Boolean =
@@ -797,10 +829,16 @@ class SharedGgufStore(
         }
     }
 
-    /** The folder document for a stored document ID, or null when it no longer resolves. */
+    /**
+     * The folder document for a stored document ID, or null when it no longer
+     * resolves. Resolved UNDER the persisted tree grant (D10): a bare
+     * single-document URI yields a DocumentFile that cannot list or create
+     * children, so it must never be used for the shared folder.
+     */
     private fun documentFileForId(docId: String): DocumentFile? {
-        val uri = Uri.parse(documentUriString(docId))
-        return runCatching { DocumentFile.fromSingleUri(appContext, uri) }.getOrNull()
+        val tree = storedTreeUri()?.toString() ?: return null
+        val uri = runCatching { Uri.parse(treeDocumentUriString(tree, docId)) }.getOrNull() ?: return null
+        return runCatching { DocumentFile.fromTreeUri(appContext, uri) }.getOrNull()
             ?.takeIf { it.exists() }
     }
 
@@ -880,6 +918,19 @@ internal fun documentUriString(
     documentId: String,
     authority: String = SharedGgufStore.EXTERNAL_STORAGE_AUTHORITY
 ): String = "content://$authority/document/${encodeDocumentId(documentId)}"
+
+/**
+ * The tree-scoped document URI for [documentId] under a persisted SAF
+ * [treeUri]: `content://<authority>/tree/<treeId>/document/<docId>`.
+ * A DocumentFile created from this URI can list and create children because
+ * it stays inside the tree grant; a bare `.../document/<id>` URI cannot (D10).
+ * JVM-testable.
+ */
+internal fun treeDocumentUriString(treeUri: String, documentId: String): String {
+    val base = treeUri.trimEnd('/')
+    require(!base.contains("/document/")) { "Expected a SAF tree URI, got: $treeUri" }
+    return "$base/document/${encodeDocumentId(documentId)}"
+}
 
 /** The document ID of the canonical folder: `primary:Documents/.Sovereign_GGUFs`. JVM-testable. */
 internal fun canonicalFolderDocumentId(): String =

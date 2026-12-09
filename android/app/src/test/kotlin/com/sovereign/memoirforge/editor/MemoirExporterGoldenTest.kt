@@ -164,6 +164,30 @@ class MemoirExporterGoldenTest {
         assertFalse(selected.contains("Mary's unbound note"))
     }
 
+    @Test fun firstNameAndPossessiveAreCoveredByAnUnambiguousAlias() {
+        val substitutor = PseudonymSubstitutor(listOf(
+            Entity(2, EntityType.PERSON, "Renée O'Brien", "Rosa Quinn", "", "")))
+        assertEquals("Rosa said Rosa's car was here.",
+            substitutor.apply("Renée said Renée's car was here."))
+        assertEquals("ROSA shouted.", substitutor.apply("RENÉE shouted."))
+        assertTrue(substitutor.ambiguousFirstNames.isEmpty())
+    }
+
+    @Test fun sharedFirstNameIsNeverSubstitutedAndIsReportedInTheFooter() {
+        val entities = listOf(
+            Entity(1, EntityType.PERSON, "John Doe", "JD", "", ""),
+            Entity(2, EntityType.PERSON, "John Smith", "JS", "", ""),
+            Entity(3, EntityType.PERSON, "Renée O'Brien", "Rosa Quinn", "", "")
+        )
+        val substitutor = PseudonymSubstitutor(entities)
+        assertEquals(listOf("John"), substitutor.ambiguousFirstNames)
+        assertEquals("John met Rosa.", substitutor.apply("John met Renée."))
+        assertEquals("JD met JS.", substitutor.apply("John Doe met John Smith."))
+        val markdown = MemoirExporter.export(VaultSnapshot(entities = entities),
+            MemoirExportRequest("Memoir", usePseudonyms = true, includeMetadata = true), exportedAt = 0L)
+        assertTrue(markdown.contains("Shared first names left unsubstituted: John"))
+    }
+
     private fun assertNoRealNameLeaks(snapshot: VaultSnapshot, markdown: String) {
         val lowered = markdown.lowercase(Locale.ROOT)
         snapshot.entities.forEach { entity ->
@@ -173,6 +197,7 @@ class MemoirExporterGoldenTest {
         assertFalse("Bare first name leaked", lowered.contains("john"))
         assertFalse("Bare first name leaked", markdown.contains("JOHN"))
         assertFalse("Bare name leaked", lowered.contains("mary"))
+        assertFalse("Bare first name leaked", lowered.contains("renée"))
         assertFalse("Place name leaked", lowered.contains("riverton"))
         assertTrue(markdown.contains("# JD memoir"))
         assertTrue(markdown.contains("### JD at the garage"))

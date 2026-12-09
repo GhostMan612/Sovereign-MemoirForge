@@ -17,33 +17,76 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/**
+ * Substitutes entity real names with their pseudonyms.
+ *
+ * Full names always win (longest match first). A PERSON whose real name has
+ * several words also gets a first-name alias when that first name belongs to
+ * exactly one person, so "Renée O'Brien" -> "Rosa Quinn" also covers a bare
+ * "Renée" and a possessive "Renée's". A first name shared by two people is
+ * never auto-substituted (it would misattribute one to the other); it is
+ * reported through [ambiguousFirstNames] so the export footer can say so.
+ */
 class PseudonymSubstitutor(entities: List<Entity>) {
-    private val replacements = entities
-        .filter { it.realName.isNotBlank() && it.pseudonym.isNotBlank() }
-        .sortedWith(
-            compareByDescending<Entity> { it.realName.length }
-                .thenBy { typePrecedence(it.type) }
-                .thenBy { it.id }
-        )
-        .distinctBy { it.realName.lowercase(Locale.ROOT) }
+    private data class Replacement(val match: String, val replacement: String)
+
+    private val people = entities.filter {
+        it.type == EntityType.PERSON && it.realName.isNotBlank() && it.pseudonym.isNotBlank()
+    }
+    private val firstNameCounts =
+        people.groupingBy { firstName(it.realName).lowercase(Locale.ROOT) }.eachCount()
+
+    /** Shared first names that were deliberately left unsubstituted, sorted. */
+    val ambiguousFirstNames: List<String> = people
+        .map { firstName(it.realName) }
+        .filter { firstNameCounts.getValue(it.lowercase(Locale.ROOT)) > 1 }
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .sorted()
+
+    private val replacements: List<Replacement> = buildList {
+        val full = entities.filter { it.realName.isNotBlank() && it.pseudonym.isNotBlank() }
+            .sortedWith(
+                compareByDescending<Entity> { it.realName.length }
+                    .thenBy { typePrecedence(it.type) }
+                    .thenBy { it.id }
+            )
+            .distinctBy { it.realName.lowercase(Locale.ROOT) }
+        full.forEach { add(Replacement(it.realName, it.pseudonym)) }
+        val known = full.map { it.realName.lowercase(Locale.ROOT) }.toMutableSet()
+        people.forEach { person ->
+            val name = firstName(person.realName)
+            val key = name.lowercase(Locale.ROOT)
+            val alias = firstName(person.pseudonym)
+            if (isMultiWord(person.realName) && alias.isNotBlank() &&
+                firstNameCounts.getValue(key) == 1 && known.add(key)
+            ) {
+                add(Replacement(name, alias))
+            }
+        }
+    }.sortedByDescending { it.match.length }
+
     // O(1) lookup per match (R-21): the alternation regex already finds the candidate span,
     // so the per-match scan is a map get, not a linear sweep over every entity.
-    private val lookup = replacements.associateBy { it.realName.lowercase(Locale.ROOT) }
+    private val lookup = replacements.associate { it.match.lowercase(Locale.ROOT) to it.replacement }
     private val pattern = replacements.takeIf { it.isNotEmpty() }?.let { ordered ->
         // `-` and `_` count as word characters for the boundary (R-19): "Mary-Jane" and
         // "Mary_Jane" are compound names, not a bare "Mary" followed by a separator, so a
         // "Mary" entity must not half-substitute them.
-        Regex("(?<![\\p{L}\\p{N}_-])(" + ordered.joinToString("|") { Regex.escape(it.realName) } +
+        Regex("(?<![\\p{L}\\p{N}_-])(" + ordered.joinToString("|") { Regex.escape(it.match) } +
             ")(?![\\p{L}\\p{N}_-])", RegexOption.IGNORE_CASE)
     }
 
     fun apply(text: String): String {
         val regex = pattern ?: return text
         return regex.replace(text) { match ->
-            val entity = lookup[match.value.lowercase(Locale.ROOT)]
-            if (entity == null) match.value else preserveCase(match.value, entity.pseudonym)
+            val replacement = lookup[match.value.lowercase(Locale.ROOT)]
+            if (replacement == null) match.value else preserveCase(match.value, replacement)
         }
     }
+
+    private fun firstName(name: String): String = name.trim().split(Regex("\\s+")).first()
+
+    private fun isMultiWord(name: String): Boolean = name.trim().split(Regex("\\s+")).size > 1
 
     private fun typePrecedence(type: EntityType): Int = when (type) {
         EntityType.PERSON -> 0
@@ -120,6 +163,10 @@ object MemoirExporter {
                 .append(" · Confidence tags: ").append(confidenceTags(includedScenes, snapshot.utterances))
                 .append(" · Era range: ").append(eraRange(includedScenes))
                 .append(" · Pseudonyms: ").append(if (request.usePseudonyms) "applied" else "off")
+            if (request.usePseudonyms && substitutor.ambiguousFirstNames.isNotEmpty()) {
+                body.append(" · Shared first names left unsubstituted: ")
+                    .append(substitutor.ambiguousFirstNames.joinToString(", "))
+            }
             // BR-17: a single-chapter file must say so in the file itself, or
             // a user archiving chapter-by-chapter mistakes one chapter for
             // the whole memoir. The chapter title goes through `rendered`
