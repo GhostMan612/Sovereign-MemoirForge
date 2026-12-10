@@ -24,7 +24,6 @@
         android:theme="@style/Theme.MemoirForge">
         <activity
             android:name=".MainActivity"
-            android:theme="@style/Theme.MemoirForge.Starting"
             android:launchMode="singleTop"
             android:exported="true">
             <intent-filter>
