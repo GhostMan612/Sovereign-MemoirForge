@@ -7,15 +7,10 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -28,7 +23,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sovereign.memoirforge.data.BackupRestoreManager
@@ -42,20 +36,8 @@ class MainActivity : ComponentActivity() {
     private val destination = MutableStateFlow("Orb")
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Layer 2 — SplashScreen API, called before super.onCreate() as
-        // documented. Kept on screen while the vault loads, bounded by
-        // SplashPolicy.MAX_KEEP_MS; the in-app loading screen takes over
-        // after that (startup model load can take seconds).
-        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        val splashStartedAt = SystemClock.uptimeMillis()
         model = ViewModelProvider(this)[MemoirViewModel::class.java]
-        splashScreen.setKeepOnScreenCondition {
-            SplashPolicy.shouldKeepSplash(
-                model.state.value.loading,
-                SystemClock.uptimeMillis() - splashStartedAt
-            )
-        }
         val savedPage = savedInstanceState?.getString("page")?.let { if (it == "Persona") "Settings" else it }
         destination.value = DeepLinkDestination.fromUri(intent.dataString) ?: savedPage ?: "Orb"
         setContent {
@@ -157,8 +139,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
-                        Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                        if (state.loading) {
+                            SplashLoading(Modifier.fillMaxSize())
+                        } else {
                         notice?.let { message ->
                             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp),
@@ -274,17 +258,6 @@ class MainActivity : ComponentActivity() {
                                 onExportBackup = { backupExportPicker.launch(BackupRestoreManager.EXPORT_FILE_NAME) },
                                 onRestoreBackup = { backupRestorePicker.launch(BackupRestoreManager.RESTORE_MIME_TYPES.toTypedArray()) })
                         }
-                        }
-                        // Layer 3 — in-app loading screen, kept mounted over
-                        // the content and faded out (SplashPolicy.FADE_OUT_MS)
-                        // when loading ends, instead of a hard cut.
-                        AnimatedVisibility(
-                            visible = state.loading,
-                            enter = fadeIn(),
-                            exit = fadeOut(tween(SplashPolicy.FADE_OUT_MS)),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            SplashLoading(Modifier.fillMaxSize())
                         }
                     }
                 }

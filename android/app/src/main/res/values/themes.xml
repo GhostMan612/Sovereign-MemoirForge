@@ -1,26 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.MemoirForge" parent="android:Theme.Material.NoActionBar" />
-
-    <!-- Splash starting theme (HuntingDog P6 layers 1+2, unified the way
-         the androidx SplashScreen library documents it). Applied to
-         MainActivity in the manifest; installSplashScreen() in onCreate
-         swaps in Theme.MemoirForge via postSplashScreenTheme.
-         - windowSplashScreenBackground is a COLOR (obsidian). The old
-           values-v31 override pointed it at @drawable/bg_splash_title,
-           which the platform ignores — that file is deleted.
-         - Animated icon is the supplied emblem (assets v0.1.0,
-           512x512); its baked dark background blends into obsidian via
-           windowSplashScreenIconBackgroundColor.
-         - No branding image: no branding asset exists, and none is
-           invented (see docs/specs/splash-screen.md).
-         - android:windowBackground is layer 1: on API 26-30 there is no
-           system splash, so this is what the cold start shows. -->
-    <style name="Theme.MemoirForge.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/obsidian</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_emblem</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/obsidian</item>
-        <item name="postSplashScreenTheme">@style/Theme.MemoirForge</item>
-        <item name="android:windowBackground">@drawable/splash_launch_background</item>
-    </style>
 </resources>
